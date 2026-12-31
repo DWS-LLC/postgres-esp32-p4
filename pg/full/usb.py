@@ -66,6 +66,21 @@ def plan():
         and config["extra_esptool_args"]["chip"] == "esp32p4",
         "unexpected target",
     )
+    # Check the OTA payload's actual /recover decision against this specific
+    # recovery descriptor before opening the serial port.
+    subprocess.run(
+        [
+            "uv",
+            "run",
+            "--no-project",
+            "--with",
+            "unicorn==2.1.4",
+            "python",
+            "pg/full/tests/recovery_rv.py",
+        ],
+        cwd=ROOT,
+        check=True,
+    )
     # Empty otadata and ota_0. IDF finds ota_1 on the fallback scan and
     # records it as valid, so the first signed install can roll back to it.
     return [(0x2000, boot), (0x8000, table), (RECOVERY_OFFSET, app)]

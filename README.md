@@ -43,7 +43,7 @@ export P4_KEY="$P4_STATE_DIR/control.key"
 )
 ```
 
-Back up the private key outside the repository. The shell commands reuse it when present. Only the public key goes into the images. Wait for `PASS RV32` and the three-line flash plan. With no port argument, [usb.py](pg/full/usb.py) checks the key, image digest, rollback settings, chip target and partition layout without opening a device.
+Back up the private key outside the repository. The shell commands reuse it when present. Only the public key goes into the images. Wait for the RV32 SQL checks, `PASS RV32 recovery selection` and the three-line flash plan. With no port argument, [usb.py](pg/full/usb.py) checks the key, image digest, rollback settings, chip target and partition layout without opening a device.
 
 ### 2. Check the chip and flash over USB
 
@@ -118,7 +118,9 @@ Check for `p4-recovery-1`, `ota_1` and `pending: false`. Then send the locally v
 
 Look for `ota_0`, `pg.ready` true and `[[42,"p4","off"]]`. The board tests SQL before DHCP can confirm the app. A failed pending install can roll back to recovery. To check reboot, run `./p4.py "$P4_A_IP" reboot --mac "$P4_A_MAC"` and repeat the query. Reboot clears writable data. To update again, use `recover` first and confirm `ota_1` before sending another image.
 
-We verified both binaries and the flash plan locally. The physical SQL, signed update and reboot tests used boards with an existing recovery installation. The blank-flash procedure still needs its first physical USB test. For a provisioned board or a pair, use the [signed rollout guide](pg/full/README.md#signed-board-rollout).
+**[Physical install test on board A](results/usb-install.md).** From verified blank flash we booted recovery, installed PostgreSQL with a signed update over Ethernet, created a table, rolled back an update and rebooted. A stale application then refused the signed return to recovery. The installer now runs the compiled recovery handler against your recovery image before opening the port. The rebuilt handler passed on the host. We haven’t repeated the return to recovery on hardware.
+
+For a provisioned board or a pair, use the [signed rollout guide](pg/full/README.md#signed-board-rollout).
 
 ## Run the checks
 
@@ -173,7 +175,7 @@ There is no postmaster, connection pool, or PostgreSQL wire listener. `psql` can
 
 A batch stops at the first error. Earlier statements can already have committed. Send `BEGIN` and `COMMIT` explicitly for changes that must succeed together. If a statement fails inside the transaction, issue `ROLLBACK`. Check the resulting state before retrying a write after a timeout.
 
-The [build script](pg/full/build.sh) uses an RV32 emulator to create the initial catalogs and test the target code. At boot the board expands a clean database image into PSRAM. All P4 measurements came from physical boards on 30 December 2026. The original measurements used `3.0.0-pg16.13-wal`. The connection tests and ten-minute pgbench comparison used `3.0.0-pg16.13-bound`. Both builds use ESP-IDF v5.5.7.
+The [build script](pg/full/build.sh) uses an RV32 emulator to create the initial catalogs and test the target code. At boot the board expands a clean database image into PSRAM. We ran the P4 benchmarks on physical boards on 30 December 2026. The original measurements used `3.0.0-pg16.13-wal`. The connection tests and ten-minute pgbench comparison used `3.0.0-pg16.13-bound`. Both builds use ESP-IDF v5.5.7.
 
 ## January flights out of New York
 

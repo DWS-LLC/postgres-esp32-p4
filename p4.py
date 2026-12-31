@@ -73,6 +73,13 @@ def confirmed_recovery(board, *, legacy=False):
             and board.get("pending", False if legacy else None) is False)
 
 
+def check_recovery_support(image):
+    # Two builds share the -bound version. Only the newer /recover handler
+    # knows this recovery name. Check the payload before signing an update.
+    if b"/recover\0" not in image or RECOVERY.encode("ascii") + b"\0" not in image:
+        raise RuntimeError(f"Missing /recover support for {RECOVERY}. Rebuild the application.")
+
+
 def signing_message(mac, nonce, path, length, digest, *, legacy=False):
     if not mac or not re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", mac.lower()):
         raise ValueError("An expected Ethernet MAC is required")
@@ -161,6 +168,8 @@ def execute(args):
     elif args.command != "status":
         path = "/" + args.command
         body = args.image.read_bytes() if args.command == "update" else b""
+        if args.command == "update" and not args.legacy_v3:
+            check_recovery_support(body)
         headers = sign(args.host, path, body, args.key, mac=args.mac, legacy=args.legacy_v3)
         request(args.host, path, body, headers)
         board = wait_boot(args.host, board, args.command)

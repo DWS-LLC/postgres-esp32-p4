@@ -43,6 +43,41 @@ class ClientTest(unittest.TestCase):
                 p4.main()
             sign.assert_not_called()
 
+    def test_update_rejects_v3_only_application_before_signing(self):
+        board = {"mac": MAC, "version": p4.RECOVERY, "slot": "ota_1", "pending": False}
+        image = p4.STATE / "app.bin"
+        image.write_bytes(b"3.0.0-pg16.13-bound\0/recover\0" + b"3.0.0\0")
+        argv = ["p4.py", "board", "update", "--mac", MAC, "--image", str(image)]
+        with patch.object(sys, "argv", argv), patch.object(p4, "status", return_value=board), \
+             patch.object(p4, "sign") as sign:
+            with self.assertRaisesRegex(RuntimeError, "Missing /recover support"):
+                p4.main()
+            sign.assert_not_called()
+
+    def test_recovery_markers(self):
+        version = p4.RECOVERY.encode() + b"\0"
+        p4.check_recovery_support(b"/recover\0" + version)
+        for data in (version, b"/recover\0p4-recovery-10\0", b"/recover-other\0" + version):
+            with self.subTest(data=data), self.assertRaises(RuntimeError):
+                p4.check_recovery_support(data)
+
+    def test_updates_sign_for_the_selected_recovery(self):
+        image = p4.STATE / "app.bin"
+        for version, legacy in ((p4.RECOVERY, False), (p4.LEGACY, True)):
+            board = {"mac": MAC, "version": version, "slot": "ota_1", "pending": False}
+            payload = b"/recover\0" + version.encode() + b"\0"
+            image.write_bytes(payload)
+            argv = ["p4.py", "board", "update", "--mac", MAC, "--image", str(image)]
+            if legacy:
+                argv.append("--legacy-v3")
+            with self.subTest(version=version), patch.object(sys, "argv", argv), \
+                 patch.object(p4, "status", return_value=board), \
+                 patch.object(p4, "sign", side_effect=RuntimeError("stop")) as sign:
+                with self.assertRaisesRegex(RuntimeError, "stop"):
+                    p4.main()
+                sign.assert_called_once_with("board", "/update", payload, p4.KEY, mac=MAC,
+                                             legacy=legacy)
+
     def test_bound_message_and_v3(self):
         nonce = "01" * 16
         old = f"{nonce}\n/reboot\n0\n".encode()

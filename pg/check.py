@@ -159,6 +159,8 @@ def hardware(name, deploy, legacy_v3=False):
     report = ROOT / f".pg/check-{name}.json"
     if deploy:
         image = p4.IMAGE.read_bytes()
+        if not legacy_v3:
+            p4.check_recovery_support(image)
         require(hashlib.sha256(image).hexdigest() == deploy and 0 < len(image) < 8*1024**2,
                 "wrong image digest or size")
         if name == "B":

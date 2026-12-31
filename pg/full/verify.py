@@ -167,9 +167,10 @@ def validate(sql, want, answer):
 def digest():
     image = IMAGE.read_bytes()
     require(
-        0 < len(image) < 8388608 and VERSION.encode() + b"\0" in image[:512],
+        0 < len(image) < 8388608 and image[48:80].rstrip(b"\0") == VERSION.encode(),
         "wrong app size or version",
     )
+    p4.check_recovery_support(image)
     require(
         (ROOT / "build/partition_table/partition-table.bin").read_bytes()
         == (ROOT / "build-fast/partition_table/partition-table.bin").read_bytes(),

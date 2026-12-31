@@ -14,6 +14,22 @@ def flash_info(revision="3.2", size="32MB"):
 
 
 class UsbTests(unittest.TestCase):
+    def test_same_version_v3_only_image_fails_before_provisioning(self):
+        image = bytearray(512)
+        image[48:80] = usb.verify.VERSION.encode().ljust(32, b"\0")
+        image.extend(b"/recover\x003.0.0\0")
+        with (
+            patch.object(usb.verify, "IMAGE") as app,
+            patch.object(usb, "provision") as provision,
+            patch.object(usb.sys, "argv", ["usb.py", "--flash-blank", "mock"]),
+            patch.object(usb.subprocess, "check_output", return_value=b"public"),
+            patch.object(Path, "read_bytes", return_value=b"public"),
+        ):
+            app.read_bytes.return_value = bytes(image)
+            with self.assertRaisesRegex(RuntimeError, "Missing /recover support"):
+                usb.main()
+            provision.assert_not_called()
+
     def test_check_only_reads_chip_info(self):
         with (
             patch.object(usb, "plan") as plan,
