@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="478" viewBox="0 0 920 478" role="img"><title>Two minutes of independent mixed transactions</title><desc>Wall TPS by ten-second interval, including signing, checkpoints and vacuum.</desc>
+<rect width="920" height="478" rx="15" fill="#f7f9fd"/><g font-family="Helvetica,Arial,sans-serif" fill="#142338">
+<text x="42" y="49" font-size="29" font-weight="700">Two minutes of independent mixed transactions</text>
+<text x="42" y="83" font-size="19">Wall TPS by ten-second interval, including signing, checkpoints and vacuum.</text>
+<path d="M92 386.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="392.0">0</text>
+<path d="M92 319.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="325.0">200</text>
+<path d="M92 252.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="258.0">400</text>
+<path d="M92 185.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="191.0">600</text>
+<path d="M92 118.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="124.0">800</text>
+<text font-size="17" text-anchor="middle" x="92.0" y="415">10</text>
+<text font-size="17" text-anchor="middle" x="162.36363636363637" y="415">20</text>
+<text font-size="17" text-anchor="middle" x="232.72727272727272" y="415">30</text>
+<text font-size="17" text-anchor="middle" x="303.0909090909091" y="415">40</text>
+<text font-size="17" text-anchor="middle" x="373.45454545454544" y="415">50</text>
+<text font-size="17" text-anchor="middle" x="443.8181818181818" y="415">60</text>
+<text font-size="17" text-anchor="middle" x="514.1818181818182" y="415">70</text>
+<text font-size="17" text-anchor="middle" x="584.5454545454545" y="415">80</text>
+<text font-size="17" text-anchor="middle" x="654.9090909090909" y="415">90</text>
+<text font-size="17" text-anchor="middle" x="725.2727272727273" y="415">100</text>
+<text font-size="17" text-anchor="middle" x="795.6363636363636" y="415">110</text>
+<text font-size="17" text-anchor="middle" x="866.0" y="415">120</text>
+<polyline points="92.0,185.3 162.4,183.3 232.7,182.6 303.1,183.8 373.5,184.2 443.8,183.6 514.2,183.7 584.5,183.8 654.9,184.0 725.3,183.6 795.6,182.5 866.0,181.7" stroke="#125aca" stroke-width="4" fill="none"/>
+<circle cx="92.0" cy="185.31594918821872" r="7" fill="#125aca"><title>599.06</title></circle>
+<circle cx="162.36363636363637" cy="183.2728822575516" r="7" fill="#125aca"><title>605.16</title></circle>
+<circle cx="232.72727272727272" cy="182.573608873099" r="7" fill="#125aca"><title>607.24</title></circle>
+<circle cx="303.0909090909091" cy="183.78744296744802" r="7" fill="#125aca"><title>603.62</title></circle>
+<circle cx="373.45454545454544" cy="184.1936639635834" r="7" fill="#125aca"><title>602.41</title></circle>
+<circle cx="443.8181818181818" cy="183.62702336543705" r="7" fill="#125aca"><title>604.10</title></circle>
+<circle cx="514.1818181818182" cy="183.7020556999295" r="7" fill="#125aca"><title>603.87</title></circle>
+<circle cx="584.5454545454545" cy="183.76375689868212" r="7" fill="#125aca"><title>603.69</title></circle>
+<circle cx="654.9090909090909" cy="184.00785989981696" r="7" fill="#125aca"><title>602.96</title></circle>
+<circle cx="725.2727272727273" cy="183.63053613339227" r="7" fill="#125aca"><title>604.09</title></circle>
+<circle cx="795.6363636363636" cy="182.52546450815294" r="7" fill="#125aca"><title>607.39</title></circle>
+<circle cx="866.0" cy="181.67393430325993" r="7" fill="#125aca"><title>609.93</title></circle>
+<text x="92" y="454" fill="#125aca" font-size="18" font-weight="bold">A · TPS by elapsed seconds</text>
+<polyline points="92.0,185.4 162.4,182.8 232.7,183.0 303.1,183.8 373.5,184.4 443.8,183.4 514.2,184.0 584.5,183.5 654.9,184.2 725.3,182.8 795.6,182.4 866.0,181.8" stroke="#a63e1b" stroke-dasharray="10,8" stroke-width="4" fill="none"/>
+<rect x="88.0" y="181.35514613465563" width="8" height="8" fill="#a63e1b"><title>598.94</title></rect>
+<rect x="158.36363636363637" y="178.79082285897982" width="8" height="8" fill="#a63e1b"><title>606.59</title></rect>
+<rect x="228.72727272727272" y="179.0361196541708" width="8" height="8" fill="#a63e1b"><title>605.86</title></rect>
+<rect x="299.0909090909091" y="179.7828288756743" width="8" height="8" fill="#a63e1b"><title>603.63</title></rect>
+<rect x="369.45454545454544" y="180.44875948375892" width="8" height="8" fill="#a63e1b"><title>601.65</title></rect>
+<rect x="439.8181818181818" y="179.37488573752398" width="8" height="8" fill="#a63e1b"><title>604.85</title></rect>
+<rect x="510.18181818181824" y="179.9689635069397" width="8" height="8" fill="#a63e1b"><title>603.08</title></rect>
+<rect x="580.5454545454545" y="179.5442902422853" width="8" height="8" fill="#a63e1b"><title>604.35</title></rect>
+<rect x="650.9090909090909" y="180.20592850549667" width="8" height="8" fill="#a63e1b"><title>602.37</title></rect>
+<rect x="721.2727272727273" y="178.83754914942656" width="8" height="8" fill="#a63e1b"><title>606.46</title></rect>
+<rect x="791.6363636363636" y="178.38598915302572" width="8" height="8" fill="#a63e1b"><title>607.80</title></rect>
+<rect x="862.0" y="177.77854563218273" width="8" height="8" fill="#a63e1b"><title>609.62</title></rect>
+<text x="502" y="454" fill="#a63e1b" font-size="18" font-weight="bold">B · TPS by elapsed seconds</text>
+</g></svg>

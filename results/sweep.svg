@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="478" viewBox="0 0 920 478" role="img"><title>Prepared reads over signed HTTP</title><desc>Both boards combined. Three seconds per setting. Horizontal spacing is categorical.</desc>
+<rect width="920" height="478" rx="15" fill="#f7f9fd"/><g font-family="Helvetica,Arial,sans-serif" fill="#142338">
+<text x="42" y="49" font-size="29" font-weight="700">Prepared reads over signed HTTP</text>
+<text x="42" y="83" font-size="19">Both boards combined. Three seconds per setting. Horizontal spacing is categorical.</text>
+<path d="M92 386.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="392.0">0</text>
+<path d="M92 319.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="325.0">1,000</text>
+<path d="M92 252.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="258.0">2,000</text>
+<path d="M92 185.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="191.0">3,000</text>
+<path d="M92 118.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="124.0">4,000</text>
+<text font-size="17" text-anchor="middle" x="92.0" y="415">1</text>
+<text font-size="17" text-anchor="middle" x="188.75" y="415">2</text>
+<text font-size="17" text-anchor="middle" x="285.5" y="415">4</text>
+<text font-size="17" text-anchor="middle" x="382.25" y="415">8</text>
+<text font-size="17" text-anchor="middle" x="479.0" y="415">16</text>
+<text font-size="17" text-anchor="middle" x="575.75" y="415">32</text>
+<text font-size="17" text-anchor="middle" x="672.5" y="415">64</text>
+<text font-size="17" text-anchor="middle" x="769.25" y="415">96</text>
+<text font-size="17" text-anchor="middle" x="866.0" y="415">128</text>
+<polyline points="92.0,376.0 188.8,366.5 285.5,349.4 382.2,319.6 479.0,275.1 575.8,218.6 672.5,163.0 769.2,135.4 866.0,120.1" stroke="#125aca" stroke-width="4" fill="none"/>
+<circle cx="92.0" cy="375.96836485760923" r="7" fill="#125aca"><title>149.73</title></circle>
+<circle cx="188.75" cy="366.5050786293003" r="7" fill="#125aca"><title>290.97</title></circle>
+<circle cx="285.5" cy="349.40192811446025" r="7" fill="#125aca"><title>546.24</title></circle>
+<circle cx="382.25" cy="319.6322903216317" r="7" fill="#125aca"><title>990.56</title></circle>
+<circle cx="479.0" cy="275.05760699678393" r="7" fill="#125aca"><title>1,655.86</title></circle>
+<circle cx="575.75" cy="218.5546847974545" r="7" fill="#125aca"><title>2,499.18</title></circle>
+<circle cx="672.5" cy="162.99236088435555" r="7" fill="#125aca"><title>3,328.47</title></circle>
+<circle cx="769.25" cy="135.36329576883628" r="7" fill="#125aca"><title>3,740.85</title></circle>
+<circle cx="866.0" cy="120.09304118872416" r="7" fill="#125aca"><title>3,968.76</title></circle>
+<text x="92" y="454" fill="#125aca" font-size="18" font-weight="bold">Point reads/s by statements per request</text>
+</g></svg>

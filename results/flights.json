@@ -1,0 +1,303 @@
+{
+  "source": "https://vincentarelbundock.github.io/Rdatasets/csv/nycflights13/",
+  "sha256": {
+    "airlines": "5c9f0c947dca4a2b7e009c9dc86b96fc637e45bf39a034bffb413e84b98b08f6",
+    "flights": "b791a2590c9167aa0bd3cb45af3f64101180878cf088c183eae4011e3a654f42"
+  },
+  "queries": {
+    "lookup": "SELECT id,origin,dest,carrier,arr_delay FROM flights WHERE id=42",
+    "totals": "SELECT count(*),count(arr_delay),sum(distance),sum(arr_delay),count(*) FILTER (WHERE arr_delay>=60) FROM flights",
+    "route": "SELECT count(*),count(arr_delay),max(arr_delay),sum(distance) FROM flights WHERE origin='JFK' AND dest='LAX'",
+    "airlines": "SELECT a.name,count(*) AS n,count(f.arr_delay),sum(f.arr_delay) FROM flights f JOIN airlines a USING(carrier) GROUP BY a.name ORDER BY n DESC, a.name",
+    "delays": "SELECT day,origin,count(*) AS n FROM flights WHERE arr_delay>=60 GROUP BY day,origin ORDER BY n DESC,day,origin LIMIT 5",
+    "top": "SELECT id,day,origin,dest,arr_delay FROM flights WHERE arr_delay IS NOT NULL ORDER BY arr_delay DESC,id LIMIT 5"
+  },
+  "rows": {
+    "lookup": [
+      [
+        42,
+        "EWR",
+        "IAD",
+        "EV",
+        12
+      ]
+    ],
+    "totals": [
+      [
+        27004,
+        26398,
+        27188805,
+        161819,
+        1899
+      ]
+    ],
+    "route": [
+      [
+        937,
+        934,
+        250,
+        2319075
+      ]
+    ],
+    "airlines": [
+      [
+        "United Air Lines Inc.",
+        4637,
+        4590,
+        14576
+      ],
+      [
+        "JetBlue Airways",
+        4427,
+        4413,
+        20817
+      ],
+      [
+        "ExpressJet Airlines Inc.",
+        4171,
+        3964,
+        99735
+      ],
+      [
+        "Delta Air Lines Inc.",
+        3690,
+        3655,
+        -16099
+      ],
+      [
+        "American Airlines Inc.",
+        2794,
+        2724,
+        2676
+      ],
+      [
+        "Envoy Air",
+        2271,
+        2203,
+        17368
+      ],
+      [
+        "US Airways Inc.",
+        1602,
+        1554,
+        2224
+      ],
+      [
+        "Endeavor Air Inc.",
+        1573,
+        1480,
+        15107
+      ],
+      [
+        "Southwest Airlines Co.",
+        996,
+        985,
+        5798
+      ],
+      [
+        "AirTran Airways Corporation",
+        328,
+        324,
+        1075
+      ],
+      [
+        "Virgin America",
+        316,
+        314,
+        -4798
+      ],
+      [
+        "Alaska Airlines Inc.",
+        62,
+        62,
+        556
+      ],
+      [
+        "Frontier Airlines Inc.",
+        59,
+        59,
+        1288
+      ],
+      [
+        "Mesa Airlines Inc.",
+        46,
+        39,
+        537
+      ],
+      [
+        "Hawaiian Airlines Inc.",
+        31,
+        31,
+        852
+      ],
+      [
+        "SkyWest Airlines Inc.",
+        1,
+        1,
+        107
+      ]
+    ],
+    "delays": [
+      [
+        16,
+        "EWR",
+        93
+      ],
+      [
+        31,
+        "EWR",
+        87
+      ],
+      [
+        25,
+        "EWR",
+        73
+      ],
+      [
+        24,
+        "EWR",
+        72
+      ],
+      [
+        30,
+        "EWR",
+        71
+      ]
+    ],
+    "top": [
+      [
+        7073,
+        9,
+        "JFK",
+        "HNL",
+        1272
+      ],
+      [
+        8240,
+        10,
+        "EWR",
+        "ORD",
+        1109
+      ],
+      [
+        152,
+        1,
+        "JFK",
+        "BWI",
+        851
+      ],
+      [
+        11064,
+        13,
+        "JFK",
+        "ATL",
+        612
+      ],
+      [
+        13655,
+        16,
+        "EWR",
+        "MCO",
+        497
+      ]
+    ]
+  },
+  "nodes": {
+    "A": {
+      "flights": 27004,
+      "seconds": 10.571068875025958,
+      "pages_added": 566,
+      "pages_loaded": 2580,
+      "times": {
+        "lookup": {
+          "worker_ms": 2.219,
+          "wall_ms": 15.91125
+        },
+        "totals": {
+          "worker_ms": 119.459,
+          "wall_ms": 133.365667
+        },
+        "route": {
+          "worker_ms": 97.397,
+          "wall_ms": 110.77775
+        },
+        "airlines": {
+          "worker_ms": 334.418,
+          "wall_ms": 348.112167
+        },
+        "delays": {
+          "worker_ms": 90.728,
+          "wall_ms": 104.084084
+        },
+        "top": {
+          "worker_ms": 176.812,
+          "wall_ms": 190.655417
+        }
+      }
+    },
+    "B": {
+      "flights": 27004,
+      "seconds": 10.527166707906872,
+      "pages_added": 566,
+      "pages_loaded": 2580,
+      "times": {
+        "lookup": {
+          "worker_ms": 2.217,
+          "wall_ms": 15.611584
+        },
+        "totals": {
+          "worker_ms": 120.024,
+          "wall_ms": 133.613167
+        },
+        "route": {
+          "worker_ms": 97.2,
+          "wall_ms": 110.789084
+        },
+        "airlines": {
+          "worker_ms": 334.018,
+          "wall_ms": 347.873875
+        },
+        "delays": {
+          "worker_ms": 90.576,
+          "wall_ms": 104.012917
+        },
+        "top": {
+          "worker_ms": 176.654,
+          "wall_ms": 190.3245
+        }
+      }
+    }
+  },
+  "split": {
+    "loads": {
+      "A": {
+        "flights": 13502,
+        "seconds": 5.281134166987613,
+        "pages_added": 289,
+        "pages_loaded": 2308
+      },
+      "B": {
+        "flights": 13502,
+        "seconds": 5.257262541912496,
+        "pages_added": 290,
+        "pages_loaded": 2309
+      }
+    },
+    "queries": {
+      "lookup": "SELECT id,origin,dest,carrier,arr_delay FROM flights WHERE id=42",
+      "totals": "SELECT count(*),count(arr_delay),sum(distance),sum(arr_delay),count(*) FILTER (WHERE arr_delay>=60) FROM flights",
+      "route": "SELECT count(*),count(arr_delay),max(arr_delay),sum(distance) FROM flights WHERE origin='JFK' AND dest='LAX'",
+      "airlines": "SELECT a.name,count(*) AS n,count(f.arr_delay),sum(f.arr_delay) FROM flights f JOIN airlines a USING(carrier) GROUP BY a.name ORDER BY n DESC, a.name",
+      "delays": "SELECT day,origin,count(*) AS n FROM flights WHERE arr_delay>=60 GROUP BY day,origin",
+      "top": "SELECT id,day,origin,dest,arr_delay FROM flights WHERE arr_delay IS NOT NULL ORDER BY arr_delay DESC,id LIMIT 5"
+    },
+    "wall_ms": {
+      "lookup": 14.703916,
+      "totals": 74.872334,
+      "route": 63.676167,
+      "airlines": 183.046333,
+      "delays": 59.957709,
+      "top": 103.555625
+    }
+  }
+}

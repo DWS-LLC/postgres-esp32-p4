@@ -1,0 +1,1620 @@
+{
+  "version": "3.0.0-pg16.13-wal",
+  "image_bytes": 7880816,
+  "image_sha256": "98a88f2675cfd35b9d827c8845da363d287706cc10422be8e6287307f53de365",
+  "deployment": {
+    "A": {
+      "cases": 57,
+      "internal_min_bytes": 65128,
+      "psram_min_bytes": 3890548,
+      "boot_us": 599116,
+      "disk_bytes": 17055752,
+      "stack_bytes": 229376,
+      "stack_min_free": 184408
+    },
+    "B": {
+      "cases": 57,
+      "internal_min_bytes": 65148,
+      "psram_min_bytes": 3890548,
+      "boot_us": 599062,
+      "disk_bytes": 17055752,
+      "stack_bytes": 229376,
+      "stack_min_free": 184408
+    }
+  },
+  "replay": {
+    "A": {
+      "transactions": 400,
+      "changes": 102400,
+      "seconds": 28.429911040933803,
+      "auto_checkpoints": 14,
+      "sampled_peak_pages": 2042
+    },
+    "B": {
+      "transactions": 400,
+      "changes": 102400,
+      "seconds": 28.311969958944246,
+      "auto_checkpoints": 14,
+      "sampled_peak_pages": 2032
+    }
+  },
+  "battery": {
+    "A": [
+      {
+        "mode": "fixed",
+        "batch": 1,
+        "tps": 13480.127179207693,
+        "ops_s": 13480.127179207693,
+        "tx": 40960,
+        "us": 3038547
+      },
+      {
+        "mode": "select-only",
+        "batch": 1,
+        "tps": 5455.95012920585,
+        "ops_s": 5455.95012920585,
+        "tx": 16384,
+        "us": 3002960
+      },
+      {
+        "mode": "select-only",
+        "batch": 16,
+        "tps": 487.312054610905,
+        "ops_s": 7796.99287377448,
+        "tx": 1708,
+        "us": 3504941
+      },
+      {
+        "mode": "simple-update",
+        "batch": 1,
+        "tps": 1215.1933211508458,
+        "ops_s": 1215.1933211508458,
+        "tx": 3712,
+        "us": 3054658
+      },
+      {
+        "mode": "tpcb-like",
+        "batch": 1,
+        "tps": 698.5239828707538,
+        "ops_s": 698.5239828707538,
+        "tx": 2176,
+        "us": 3115140
+      }
+    ],
+    "B": [
+      {
+        "mode": "fixed",
+        "batch": 1,
+        "tps": 13503.53857986687,
+        "ops_s": 13503.53857986687,
+        "tx": 40960,
+        "us": 3033279
+      },
+      {
+        "mode": "select-only",
+        "batch": 1,
+        "tps": 5468.908307506711,
+        "ops_s": 5468.908307506711,
+        "tx": 17408,
+        "us": 3183085
+      },
+      {
+        "mode": "select-only",
+        "batch": 16,
+        "tps": 488.3788106962666,
+        "ops_s": 7814.060971140266,
+        "tx": 1711,
+        "us": 3503428
+      },
+      {
+        "mode": "simple-update",
+        "batch": 1,
+        "tps": 1204.8497800305238,
+        "ops_s": 1204.8497800305238,
+        "tx": 3712,
+        "us": 3080882
+      },
+      {
+        "mode": "tpcb-like",
+        "batch": 1,
+        "tps": 692.6605358569605,
+        "ops_s": 692.6605358569605,
+        "tx": 2176,
+        "us": 3141510
+      }
+    ]
+  },
+  "worker_us": {
+    "A": [
+      1036,
+      5803,
+      5710,
+      8587
+    ],
+    "B": [
+      1021,
+      5764,
+      5687,
+      8455
+    ]
+  },
+  "independent": [
+    {
+      "mode": "individual",
+      "seconds": 3.025962166,
+      "wall_tps": 77.33077519251442
+    },
+    {
+      "mode": "select-only",
+      "seconds": 3.20961625,
+      "wall_tps": 9252.196426909291
+    },
+    {
+      "mode": "simple-update",
+      "seconds": 3.092407166,
+      "wall_tps": 1904.01835331926
+    },
+    {
+      "mode": "tpcb-like",
+      "seconds": 3.008276667,
+      "wall_tps": 1191.3797820910333
+    }
+  ],
+  "traffic": [
+    {
+      "type": "separate",
+      "queries": 1,
+      "rows_per_query": 1,
+      "seconds": 3.007264583,
+      "tx": 456,
+      "tps": 151.63281693860856,
+      "rows_s": 151.63281693860856
+    },
+    {
+      "type": "batch",
+      "queries": 32,
+      "rows_per_query": 1,
+      "seconds": 3.022396,
+      "tx": 7584,
+      "tps": 2509.2674818256774,
+      "rows_s": 2509.2674818256774
+    },
+    {
+      "type": "set",
+      "queries": 32,
+      "rows_per_query": 32,
+      "seconds": 3.09258275,
+      "tx": 1536,
+      "tps": 496.67223940895354,
+      "rows_s": 15893.511661086513
+    }
+  ],
+  "traffic-long": [
+    {
+      "type": "batch",
+      "queries": 128,
+      "rows_per_query": 1,
+      "seconds": 30.050944084,
+      "tx": 119296,
+      "tps": 3969.79208595036,
+      "rows_s": 3969.79208595036
+    },
+    {
+      "type": "scan",
+      "queries": 6,
+      "rows_per_query": 1000,
+      "seconds": 30.038389292,
+      "tx": 7554,
+      "tps": 251.47819766793637,
+      "rows_s": 251478.1976679364
+    }
+  ],
+  "sweep": [
+    {
+      "type": "points-1",
+      "queries": 1,
+      "rows_per_query": 1,
+      "seconds": 3.005492083,
+      "tx": 450,
+      "tps": 149.72589764762324,
+      "rows_s": 149.72589764762324
+    },
+    {
+      "type": "points-2",
+      "queries": 2,
+      "rows_per_query": 1,
+      "seconds": 3.01063025,
+      "tx": 876,
+      "tps": 290.96897568208516,
+      "rows_s": 290.96897568208516
+    },
+    {
+      "type": "points-4",
+      "queries": 4,
+      "rows_per_query": 1,
+      "seconds": 3.002343958,
+      "tx": 1640,
+      "tps": 546.2398788886533,
+      "rows_s": 546.2398788886533
+    },
+    {
+      "type": "points-8",
+      "queries": 8,
+      "rows_per_query": 1,
+      "seconds": 3.004352583,
+      "tx": 2976,
+      "tps": 990.5628310204228,
+      "rows_s": 990.5628310204228
+    },
+    {
+      "type": "points-16",
+      "queries": 16,
+      "rows_per_query": 1,
+      "seconds": 3.014753792,
+      "tx": 4992,
+      "tps": 1655.8566119882998,
+      "rows_s": 1655.8566119882998
+    },
+    {
+      "type": "points-32",
+      "queries": 32,
+      "rows_per_query": 1,
+      "seconds": 3.021786542,
+      "tx": 7552,
+      "tps": 2499.183808993216,
+      "rows_s": 2499.183808993216
+    },
+    {
+      "type": "points-64",
+      "queries": 64,
+      "rows_per_query": 1,
+      "seconds": 3.038030458,
+      "tx": 10112,
+      "tps": 3328.4722256066334,
+      "rows_s": 3328.4722256066334
+    },
+    {
+      "type": "points-96",
+      "queries": 96,
+      "rows_per_query": 1,
+      "seconds": 3.02819175,
+      "tx": 11328,
+      "tps": 3740.8463318084137,
+      "rows_s": 3740.8463318084137
+    },
+    {
+      "type": "points-128",
+      "queries": 128,
+      "rows_per_query": 1,
+      "seconds": 3.031676958,
+      "tx": 12032,
+      "tps": 3968.7605792727736,
+      "rows_s": 3968.7605792727736
+    }
+  ],
+  "select-only": {
+    "A": {
+      "tx": 546816,
+      "wall_tps": 4549.263177272843,
+      "local_tps": 4972.95082202027,
+      "epochs": 0,
+      "series": [
+        {
+          "seconds": 0,
+          "tx": 0,
+          "die_c": 44.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983788,
+          "internal": 117487,
+          "uptime": 137
+        },
+        {
+          "seconds": 10.179175290977582,
+          "tx": 46080,
+          "wall_tps": 4526.889328730146,
+          "die_c": 45.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117487,
+          "uptime": 147
+        },
+        {
+          "seconds": 20.27619987493381,
+          "tx": 92160,
+          "wall_tps": 4563.720689877224,
+          "die_c": 45.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117487,
+          "uptime": 157
+        },
+        {
+          "seconds": 30.41383933299221,
+          "tx": 138240,
+          "wall_tps": 4545.436853484767,
+          "die_c": 44.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117487,
+          "uptime": 167
+        },
+        {
+          "seconds": 40.58681824989617,
+          "tx": 184320,
+          "wall_tps": 4529.646662633994,
+          "die_c": 45.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117487,
+          "uptime": 177
+        },
+        {
+          "seconds": 50.794964000117034,
+          "tx": 230400,
+          "wall_tps": 4514.042131403052,
+          "die_c": 44.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117495,
+          "uptime": 187
+        },
+        {
+          "seconds": 60.897734832949936,
+          "tx": 276480,
+          "wall_tps": 4561.1249391350175,
+          "die_c": 45.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117495,
+          "uptime": 198
+        },
+        {
+          "seconds": 70.98981316597201,
+          "tx": 322560,
+          "wall_tps": 4565.957425164113,
+          "die_c": 45.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117495,
+          "uptime": 208
+        },
+        {
+          "seconds": 81.1430335410405,
+          "tx": 368640,
+          "wall_tps": 4538.461522331449,
+          "die_c": 45.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117495,
+          "uptime": 218
+        },
+        {
+          "seconds": 91.22805762500502,
+          "tx": 414720,
+          "wall_tps": 4569.151210384168,
+          "die_c": 45.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117495,
+          "uptime": 228
+        },
+        {
+          "seconds": 101.33680554106832,
+          "tx": 460800,
+          "wall_tps": 4558.428044958628,
+          "die_c": 45.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117495,
+          "uptime": 238
+        },
+        {
+          "seconds": 111.42610566597432,
+          "tx": 506880,
+          "wall_tps": 4567.2147155429475,
+          "die_c": 45.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117495,
+          "uptime": 248
+        },
+        {
+          "seconds": 120.19878312502988,
+          "tx": 546816,
+          "wall_tps": 4552.316004594041,
+          "die_c": 45.20000076293945,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117495,
+          "uptime": 257
+        }
+      ]
+    },
+    "B": {
+      "tx": 546816,
+      "wall_tps": 4550.7670023707005,
+      "local_tps": 4974.812428311757,
+      "epochs": 0,
+      "series": [
+        {
+          "seconds": 0,
+          "tx": 0,
+          "die_c": 48.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983788,
+          "internal": 117539,
+          "uptime": 128
+        },
+        {
+          "seconds": 10.1648811660707,
+          "tx": 46080,
+          "wall_tps": 4533.2551603072525,
+          "die_c": 48.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117539,
+          "uptime": 139
+        },
+        {
+          "seconds": 20.256565041141585,
+          "tx": 92160,
+          "wall_tps": 4566.135896689128,
+          "die_c": 48.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117539,
+          "uptime": 149
+        },
+        {
+          "seconds": 30.413107375148684,
+          "tx": 138240,
+          "wall_tps": 4536.977101519143,
+          "die_c": 47.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117539,
+          "uptime": 159
+        },
+        {
+          "seconds": 40.590126750059426,
+          "tx": 184320,
+          "wall_tps": 4527.848312208224,
+          "die_c": 48.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117539,
+          "uptime": 169
+        },
+        {
+          "seconds": 50.79427987500094,
+          "tx": 230400,
+          "wall_tps": 4515.808361143553,
+          "die_c": 47.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117539,
+          "uptime": 179
+        },
+        {
+          "seconds": 60.88587420806289,
+          "tx": 276480,
+          "wall_tps": 4566.17641169278,
+          "die_c": 48.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117539,
+          "uptime": 189
+        },
+        {
+          "seconds": 70.98269883310422,
+          "tx": 322560,
+          "wall_tps": 4563.811070434567,
+          "die_c": 48.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117539,
+          "uptime": 199
+        },
+        {
+          "seconds": 81.10254808305763,
+          "tx": 368640,
+          "wall_tps": 4553.427512787523,
+          "die_c": 48.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117539,
+          "uptime": 209
+        },
+        {
+          "seconds": 91.1917963330634,
+          "tx": 414720,
+          "wall_tps": 4567.238198343832,
+          "die_c": 48.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117539,
+          "uptime": 220
+        },
+        {
+          "seconds": 101.28640795801766,
+          "tx": 460800,
+          "wall_tps": 4564.811575919222,
+          "die_c": 47.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117539,
+          "uptime": 230
+        },
+        {
+          "seconds": 111.38484058319591,
+          "tx": 506880,
+          "wall_tps": 4563.0843627266995,
+          "die_c": 47.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117539,
+          "uptime": 240
+        },
+        {
+          "seconds": 120.15906083304435,
+          "tx": 546816,
+          "wall_tps": 4551.515560677865,
+          "die_c": 48.79999923706055,
+          "pages": 1841,
+          "auto_checkpoints": 34,
+          "free": 3983716,
+          "internal": 117539,
+          "uptime": 249
+        }
+      ]
+    },
+    "elapsed": 120.19880554103293,
+    "tps": 9098.526354545686
+  },
+  "tpcb-like": {
+    "A": {
+      "tx": 72576,
+      "wall_tps": 604.3612257725863,
+      "local_tps": 708.2756558964285,
+      "epochs": 35,
+      "series": [
+        {
+          "seconds": 0,
+          "tx": 0,
+          "die_c": 42.20000076293945,
+          "pages": 1792,
+          "auto_checkpoints": 0,
+          "free": 4037224,
+          "internal": 117471,
+          "uptime": 16
+        },
+        {
+          "seconds": 10.256121458951384,
+          "tx": 6144,
+          "wall_tps": 599.0568680948695,
+          "die_c": 43.20000076293945,
+          "pages": 1805,
+          "auto_checkpoints": 2,
+          "free": 3992752,
+          "internal": 117471,
+          "uptime": 26
+        },
+        {
+          "seconds": 20.408882583957165,
+          "tx": 12288,
+          "wall_tps": 605.1555753505922,
+          "die_c": 43.20000076293945,
+          "pages": 1811,
+          "auto_checkpoints": 5,
+          "free": 3992816,
+          "internal": 117471,
+          "uptime": 36
+        },
+        {
+          "seconds": 30.52674383390695,
+          "tx": 18432,
+          "wall_tps": 607.2429585877642,
+          "die_c": 44.20000076293945,
+          "pages": 1819,
+          "auto_checkpoints": 8,
+          "free": 3992816,
+          "internal": 117471,
+          "uptime": 46
+        },
+        {
+          "seconds": 40.705340208951384,
+          "tx": 24576,
+          "wall_tps": 603.6195732314985,
+          "die_c": 44.20000076293945,
+          "pages": 1825,
+          "auto_checkpoints": 11,
+          "free": 3992816,
+          "internal": 117471,
+          "uptime": 56
+        },
+        {
+          "seconds": 50.90442533395253,
+          "tx": 30720,
+          "wall_tps": 602.4069732430347,
+          "die_c": 44.20000076293945,
+          "pages": 1832,
+          "auto_checkpoints": 14,
+          "free": 3992816,
+          "internal": 117471,
+          "uptime": 67
+        },
+        {
+          "seconds": 61.0749532089103,
+          "tx": 36864,
+          "wall_tps": 604.0984377151133,
+          "die_c": 44.20000076293945,
+          "pages": 1805,
+          "auto_checkpoints": 16,
+          "free": 3992800,
+          "internal": 117471,
+          "uptime": 77
+        },
+        {
+          "seconds": 71.24925333401188,
+          "tx": 43008,
+          "wall_tps": 603.8744605972254,
+          "die_c": 44.20000076293945,
+          "pages": 1811,
+          "auto_checkpoints": 19,
+          "free": 3992752,
+          "internal": 117471,
+          "uptime": 87
+        },
+        {
+          "seconds": 81.42665758379735,
+          "tx": 49152,
+          "wall_tps": 603.6902779143818,
+          "die_c": 44.20000076293945,
+          "pages": 1818,
+          "auto_checkpoints": 22,
+          "free": 3992816,
+          "internal": 117471,
+          "uptime": 97
+        },
+        {
+          "seconds": 91.61636099987663,
+          "tx": 55296,
+          "wall_tps": 602.9616122393523,
+          "die_c": 44.20000076293945,
+          "pages": 1825,
+          "auto_checkpoints": 25,
+          "free": 3992752,
+          "internal": 117471,
+          "uptime": 107
+        },
+        {
+          "seconds": 101.78706541680731,
+          "tx": 61440,
+          "wall_tps": 604.0879518406201,
+          "die_c": 44.20000076293945,
+          "pages": 1831,
+          "auto_checkpoints": 28,
+          "free": 3992816,
+          "internal": 117471,
+          "uptime": 117
+        },
+        {
+          "seconds": 111.90253266692162,
+          "tx": 67584,
+          "wall_tps": 607.3866731099912,
+          "die_c": 44.20000076293945,
+          "pages": 1807,
+          "auto_checkpoints": 31,
+          "free": 3992816,
+          "internal": 117495,
+          "uptime": 128
+        },
+        {
+          "seconds": 120.08709783386439,
+          "tx": 72576,
+          "wall_tps": 609.9285543186271,
+          "die_c": 45.20000076293945,
+          "pages": 1826,
+          "auto_checkpoints": 33,
+          "free": 3992912,
+          "internal": 117495,
+          "uptime": 136
+        }
+      ]
+    },
+    "B": {
+      "tx": 72576,
+      "wall_tps": 604.5073305063999,
+      "local_tps": 708.3436915682456,
+      "epochs": 35,
+      "series": [
+        {
+          "seconds": 0,
+          "tx": 0,
+          "die_c": 46.79999923706055,
+          "pages": 1792,
+          "auto_checkpoints": 0,
+          "free": 4037224,
+          "internal": 117539,
+          "uptime": 7
+        },
+        {
+          "seconds": 10.258125042077154,
+          "tx": 6144,
+          "wall_tps": 598.9398622846101,
+          "die_c": 47.79999923706055,
+          "pages": 1805,
+          "auto_checkpoints": 2,
+          "free": 3992752,
+          "internal": 117539,
+          "uptime": 18
+        },
+        {
+          "seconds": 20.386801457963884,
+          "tx": 12288,
+          "wall_tps": 606.594558629911,
+          "die_c": 47.79999923706055,
+          "pages": 1811,
+          "auto_checkpoints": 5,
+          "free": 3992816,
+          "internal": 117539,
+          "uptime": 28
+        },
+        {
+          "seconds": 30.527719125151634,
+          "tx": 18432,
+          "wall_tps": 605.8623293905349,
+          "die_c": 47.79999923706055,
+          "pages": 1819,
+          "auto_checkpoints": 8,
+          "free": 3992752,
+          "internal": 117539,
+          "uptime": 38
+        },
+        {
+          "seconds": 40.70608324999921,
+          "tx": 24576,
+          "wall_tps": 603.6333466397782,
+          "die_c": 47.79999923706055,
+          "pages": 1825,
+          "auto_checkpoints": 11,
+          "free": 3992816,
+          "internal": 117539,
+          "uptime": 48
+        },
+        {
+          "seconds": 50.91807695804164,
+          "tx": 30720,
+          "wall_tps": 601.6454940783316,
+          "die_c": 47.79999923706055,
+          "pages": 1832,
+          "auto_checkpoints": 14,
+          "free": 3992816,
+          "internal": 117539,
+          "uptime": 58
+        },
+        {
+          "seconds": 61.07594908308238,
+          "tx": 36864,
+          "wall_tps": 604.8510873506747,
+          "die_c": 47.79999923706055,
+          "pages": 1805,
+          "auto_checkpoints": 16,
+          "free": 3992736,
+          "internal": 117539,
+          "uptime": 68
+        },
+        {
+          "seconds": 71.26369070797227,
+          "tx": 43008,
+          "wall_tps": 603.0777208748069,
+          "die_c": 47.79999923706055,
+          "pages": 1811,
+          "auto_checkpoints": 19,
+          "free": 3992816,
+          "internal": 117539,
+          "uptime": 79
+        },
+        {
+          "seconds": 81.43006241694093,
+          "tx": 49152,
+          "wall_tps": 604.3454022618349,
+          "die_c": 47.79999923706055,
+          "pages": 1818,
+          "auto_checkpoints": 22,
+          "free": 3992816,
+          "internal": 117539,
+          "uptime": 89
+        },
+        {
+          "seconds": 91.62976741697639,
+          "tx": 55296,
+          "wall_tps": 602.3703626701592,
+          "die_c": 47.79999923706055,
+          "pages": 1825,
+          "auto_checkpoints": 25,
+          "free": 3992816,
+          "internal": 117539,
+          "uptime": 99
+        },
+        {
+          "seconds": 101.76077337493189,
+          "tx": 61440,
+          "wall_tps": 606.4550771658909,
+          "die_c": 48.79999923706055,
+          "pages": 1831,
+          "auto_checkpoints": 28,
+          "free": 3992816,
+          "internal": 117539,
+          "uptime": 109
+        },
+        {
+          "seconds": 111.86931154201739,
+          "tx": 67584,
+          "wall_tps": 607.8030174536545,
+          "die_c": 47.79999923706055,
+          "pages": 1807,
+          "auto_checkpoints": 31,
+          "free": 3992752,
+          "internal": 117539,
+          "uptime": 119
+        },
+        {
+          "seconds": 120.05806920793839,
+          "tx": 72576,
+          "wall_tps": 609.6162816949769,
+          "die_c": 48.79999923706055,
+          "pages": 1826,
+          "auto_checkpoints": 33,
+          "free": 3992912,
+          "internal": 117539,
+          "uptime": 127
+        }
+      ]
+    },
+    "elapsed": 120.08724666712806,
+    "tps": 1208.7211925372007
+  },
+  "stream-4": [
+    {
+      "rows": 1,
+      "tx": 97,
+      "seconds": 4.026101999916136,
+      "tps": 24.09278254798823,
+      "rows_s": 24.09278254798823,
+      "series": [
+        {
+          "seconds": 0,
+          "tx": 0,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1753,
+              "auto_checkpoints": 34,
+              "free": 3982796,
+              "internal": 117495,
+              "uptime": 257
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 1753,
+              "auto_checkpoints": 34,
+              "free": 3982796,
+              "internal": 117555,
+              "uptime": 249
+            }
+          }
+        },
+        {
+          "seconds": 4.026053540874273,
+          "tx": 97,
+          "tps": 24.09307253746459,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1753,
+              "auto_checkpoints": 34,
+              "free": 3982740,
+              "internal": 117495,
+              "uptime": 261
+            },
+            "B": {
+              "die_c": 46.79999923706055,
+              "pages": 1753,
+              "auto_checkpoints": 34,
+              "free": 3982740,
+              "internal": 117555,
+              "uptime": 253
+            }
+          }
+        }
+      ]
+    },
+    {
+      "rows": 32,
+      "tx": 93,
+      "seconds": 4.039477375103161,
+      "tps": 23.022780266871763,
+      "rows_s": 736.7289685398964,
+      "series": [
+        {
+          "seconds": 0,
+          "tx": 0,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1753,
+              "auto_checkpoints": 34,
+              "free": 3983340,
+              "internal": 117495,
+              "uptime": 262
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 1753,
+              "auto_checkpoints": 34,
+              "free": 3983340,
+              "internal": 117555,
+              "uptime": 253
+            }
+          }
+        },
+        {
+          "seconds": 4.039424791000783,
+          "tx": 93,
+          "tps": 23.023079970987375,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1753,
+              "auto_checkpoints": 34,
+              "free": 3983220,
+              "internal": 117495,
+              "uptime": 266
+            },
+            "B": {
+              "die_c": 46.79999923706055,
+              "pages": 1753,
+              "auto_checkpoints": 34,
+              "free": 3983220,
+              "internal": 117555,
+              "uptime": 257
+            }
+          }
+        }
+      ]
+    },
+    {
+      "rows": 128,
+      "tx": 79,
+      "seconds": 4.056469541974366,
+      "tps": 19.475063027725607,
+      "rows_s": 2492.8080675488777,
+      "series": [
+        {
+          "seconds": 0,
+          "tx": 0,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1754,
+              "auto_checkpoints": 34,
+              "free": 3983308,
+              "internal": 117471,
+              "uptime": 266
+            },
+            "B": {
+              "die_c": 46.79999923706055,
+              "pages": 1754,
+              "auto_checkpoints": 34,
+              "free": 3983308,
+              "internal": 117539,
+              "uptime": 258
+            }
+          }
+        },
+        {
+          "seconds": 4.056391458027065,
+          "tx": 79,
+          "tps": 19.475437915063498,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1758,
+              "auto_checkpoints": 34,
+              "free": 3983144,
+              "internal": 117495,
+              "uptime": 270
+            },
+            "B": {
+              "die_c": 46.79999923706055,
+              "pages": 1758,
+              "auto_checkpoints": 34,
+              "free": 3983144,
+              "internal": 117539,
+              "uptime": 262
+            }
+          }
+        }
+      ]
+    },
+    {
+      "rows": 256,
+      "tx": 64,
+      "seconds": 4.063825833145529,
+      "tps": 15.74870642289854,
+      "rows_s": 4031.668844262026,
+      "series": [
+        {
+          "seconds": 0,
+          "tx": 0,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1759,
+              "auto_checkpoints": 34,
+              "free": 3983292,
+              "internal": 117495,
+              "uptime": 270
+            },
+            "B": {
+              "die_c": 46.79999923706055,
+              "pages": 1759,
+              "auto_checkpoints": 34,
+              "free": 3983308,
+              "internal": 117539,
+              "uptime": 262
+            }
+          }
+        },
+        {
+          "seconds": 4.063724915962666,
+          "tx": 64,
+          "tps": 15.749097520996663,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1778,
+              "auto_checkpoints": 35,
+              "free": 3983656,
+              "internal": 117471,
+              "uptime": 274
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 1778,
+              "auto_checkpoints": 35,
+              "free": 3983656,
+              "internal": 117539,
+              "uptime": 266
+            }
+          }
+        }
+      ]
+    },
+    {
+      "rows": 512,
+      "tx": 48,
+      "seconds": 4.069317874964327,
+      "tps": 11.79558871409641,
+      "rows_s": 6039.341421617362,
+      "series": [
+        {
+          "seconds": 0,
+          "tx": 0,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1765,
+              "auto_checkpoints": 35,
+              "free": 3983220,
+              "internal": 117455,
+              "uptime": 275
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 1765,
+              "auto_checkpoints": 35,
+              "free": 3983228,
+              "internal": 117539,
+              "uptime": 266
+            }
+          }
+        },
+        {
+          "seconds": 4.069288749946281,
+          "tx": 48,
+          "tps": 11.795673138366906,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1790,
+              "auto_checkpoints": 37,
+              "free": 3983656,
+              "internal": 117471,
+              "uptime": 279
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 1790,
+              "auto_checkpoints": 37,
+              "free": 3983656,
+              "internal": 117539,
+              "uptime": 270
+            }
+          }
+        }
+      ]
+    },
+    {
+      "rows": 1024,
+      "tx": 32,
+      "seconds": 4.04434624989517,
+      "tps": 7.912280013322164,
+      "rows_s": 8102.174733641896,
+      "series": [
+        {
+          "seconds": 0,
+          "tx": 0,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1774,
+              "auto_checkpoints": 37,
+              "free": 3983236,
+              "internal": 117487,
+              "uptime": 279
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 1774,
+              "auto_checkpoints": 37,
+              "free": 3983244,
+              "internal": 117539,
+              "uptime": 271
+            }
+          }
+        },
+        {
+          "seconds": 4.044279458001256,
+          "tx": 32,
+          "tps": 7.9124106858369485,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1800,
+              "auto_checkpoints": 40,
+              "free": 3983656,
+              "internal": 117487,
+              "uptime": 283
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 1800,
+              "auto_checkpoints": 40,
+              "free": 3983656,
+              "internal": 117455,
+              "uptime": 275
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "stream-120": [
+    {
+      "rows": 1024,
+      "tx": 1029,
+      "seconds": 120.08584079099819,
+      "tps": 8.568870344930252,
+      "rows_s": 8774.523233208578,
+      "series": [
+        {
+          "seconds": 0,
+          "tx": 0,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 1774,
+              "auto_checkpoints": 40,
+              "free": 3983016,
+              "internal": 117495,
+              "uptime": 284
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 1774,
+              "auto_checkpoints": 40,
+              "free": 3983016,
+              "internal": 117487,
+              "uptime": 276
+            }
+          }
+        },
+        {
+          "seconds": 10.088267083046958,
+          "tx": 84,
+          "tps": 8.326504374686866,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 2056,
+              "auto_checkpoints": 47,
+              "free": 3983656,
+              "internal": 117471,
+              "uptime": 294
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 2056,
+              "auto_checkpoints": 47,
+              "free": 3983656,
+              "internal": 117487,
+              "uptime": 286
+            }
+          }
+        },
+        {
+          "seconds": 20.18954970804043,
+          "tx": 171,
+          "tps": 8.612767628611541,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 2056,
+              "auto_checkpoints": 53,
+              "free": 3983520,
+              "internal": 117495,
+              "uptime": 304
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 2056,
+              "auto_checkpoints": 53,
+              "free": 3983520,
+              "internal": 117487,
+              "uptime": 296
+            }
+          }
+        },
+        {
+          "seconds": 30.218211041064933,
+          "tx": 257,
+          "tps": 8.575421698287983,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 2056,
+              "auto_checkpoints": 60,
+              "free": 3983520,
+              "internal": 117495,
+              "uptime": 314
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 2056,
+              "auto_checkpoints": 60,
+              "free": 3983520,
+              "internal": 117487,
+              "uptime": 306
+            }
+          }
+        },
+        {
+          "seconds": 40.365215708035976,
+          "tx": 344,
+          "tps": 8.573958804137433,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 2057,
+              "auto_checkpoints": 67,
+              "free": 3983656,
+              "internal": 117495,
+              "uptime": 324
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 2057,
+              "auto_checkpoints": 67,
+              "free": 3983656,
+              "internal": 117487,
+              "uptime": 316
+            }
+          }
+        },
+        {
+          "seconds": 50.43995187501423,
+          "tx": 432,
+          "tps": 8.734720050380645,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 2057,
+              "auto_checkpoints": 73,
+              "free": 3983560,
+              "internal": 117495,
+              "uptime": 334
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 2057,
+              "auto_checkpoints": 73,
+              "free": 3983560,
+              "internal": 117487,
+              "uptime": 326
+            }
+          }
+        },
+        {
+          "seconds": 60.46227370807901,
+          "tx": 519,
+          "tps": 8.680623257674394,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 2057,
+              "auto_checkpoints": 80,
+              "free": 3983520,
+              "internal": 117495,
+              "uptime": 344
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 2057,
+              "auto_checkpoints": 80,
+              "free": 3983520,
+              "internal": 117487,
+              "uptime": 336
+            }
+          }
+        },
+        {
+          "seconds": 70.58244166593067,
+          "tx": 606,
+          "tps": 8.59669526853076,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 2057,
+              "auto_checkpoints": 87,
+              "free": 3983520,
+              "internal": 117495,
+              "uptime": 354
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 2057,
+              "auto_checkpoints": 87,
+              "free": 3983520,
+              "internal": 117487,
+              "uptime": 346
+            }
+          }
+        },
+        {
+          "seconds": 80.64020320796408,
+          "tx": 692,
+          "tps": 8.550610356050772,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 2057,
+              "auto_checkpoints": 93,
+              "free": 3983560,
+              "internal": 117495,
+              "uptime": 364
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 2057,
+              "auto_checkpoints": 93,
+              "free": 3983560,
+              "internal": 117487,
+              "uptime": 356
+            }
+          }
+        },
+        {
+          "seconds": 90.70340400002897,
+          "tx": 778,
+          "tps": 8.545988674678275,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 2057,
+              "auto_checkpoints": 100,
+              "free": 3983520,
+              "internal": 117495,
+              "uptime": 375
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 2057,
+              "auto_checkpoints": 100,
+              "free": 3983520,
+              "internal": 117487,
+              "uptime": 366
+            }
+          }
+        },
+        {
+          "seconds": 100.77986529096961,
+          "tx": 864,
+          "tps": 8.534742258903856,
+          "stats": {
+            "A": {
+              "die_c": 44.20000076293945,
+              "pages": 2057,
+              "auto_checkpoints": 107,
+              "free": 3983656,
+              "internal": 117495,
+              "uptime": 385
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 2057,
+              "auto_checkpoints": 107,
+              "free": 3983656,
+              "internal": 117487,
+              "uptime": 376
+            }
+          }
+        },
+        {
+          "seconds": 110.83367641596124,
+          "tx": 950,
+          "tps": 8.55397012444588,
+          "stats": {
+            "A": {
+              "die_c": 43.20000076293945,
+              "pages": 2057,
+              "auto_checkpoints": 113,
+              "free": 3983520,
+              "internal": 117495,
+              "uptime": 395
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 2057,
+              "auto_checkpoints": 113,
+              "free": 3983520,
+              "internal": 117487,
+              "uptime": 386
+            }
+          }
+        },
+        {
+          "seconds": 120.08578341593966,
+          "tx": 1029,
+          "tps": 8.538595586949462,
+          "stats": {
+            "A": {
+              "die_c": 43.20000076293945,
+              "pages": 2057,
+              "auto_checkpoints": 119,
+              "free": 3983520,
+              "internal": 117495,
+              "uptime": 404
+            },
+            "B": {
+              "die_c": 47.79999923706055,
+              "pages": 2057,
+              "auto_checkpoints": 119,
+              "free": 3983520,
+              "internal": 117487,
+              "uptime": 396
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "managed": [
+    {
+      "rows": 1,
+      "seconds": [
+        0.107944209,
+        0.0759275,
+        0.079362667
+      ],
+      "tps": 11.396687794302368,
+      "rows_s": 11.396687794302368
+    },
+    {
+      "rows": 32,
+      "seconds": [
+        0.086613709,
+        0.088193917,
+        0.100017084
+      ],
+      "tps": 10.916048997195341,
+      "rows_s": 349.3135679102509
+    },
+    {
+      "rows": 256,
+      "seconds": [
+        0.1517335,
+        0.175801333,
+        0.171161125
+      ],
+      "tps": 6.015689423333966,
+      "rows_s": 1540.0164923734953
+    }
+  ],
+  "native": [
+    {
+      "fsync": "off",
+      "clients": 1,
+      "workload": "point",
+      "seconds": 10,
+      "tx": 961054,
+      "tps": 96088.07532
+    },
+    {
+      "fsync": "off",
+      "clients": 1,
+      "workload": "mixed",
+      "seconds": 10,
+      "tx": 121200,
+      "tps": 12117.796985
+    },
+    {
+      "fsync": "off",
+      "clients": 8,
+      "workload": "point",
+      "seconds": 10,
+      "tx": 2347282,
+      "tps": 234797.723606
+    },
+    {
+      "fsync": "off",
+      "clients": 8,
+      "workload": "mixed",
+      "seconds": 10,
+      "tx": 239610,
+      "tps": 23964.482039
+    },
+    {
+      "fsync": "on",
+      "clients": 1,
+      "workload": "mixed",
+      "seconds": 10,
+      "tx": 125333,
+      "tps": 12528.631832
+    },
+    {
+      "fsync": "on",
+      "clients": 8,
+      "workload": "mixed",
+      "seconds": 10,
+      "tx": 143890,
+      "tps": 14392.950865
+    }
+  ]
+}

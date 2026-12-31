@@ -1,0 +1,11 @@
+build/
+sdkconfig
+sdkconfig.old
+*.key
+__pycache__/
+
+.pg/
+build-full/
+build-fast/
+
+main/control.pem

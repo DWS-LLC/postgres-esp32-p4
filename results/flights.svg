@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="478" viewBox="0 0 920 478" role="img">
+<title>January 2013 NYC flight queries</title>
+<desc>Signed round-trip latency in milliseconds. Shorter is faster.</desc>
+<rect width="920" height="478" rx="15" fill="#f7f9fd"/>
+<g font-family="Helvetica,Arial,sans-serif" font-size="18" fill="#142338">
+<text x="36" y="47" font-size="29" font-weight="700">27,004 flights on one or two boards</text>
+<text x="36" y="80">Signed round trips in milliseconds, including the host merge for split queries.</text>
+<text x="36" y="451" fill="#125aca" font-weight="bold">One board · mean of A and B medians</text>
+<text x="36" y="130">Primary key</text>
+<rect x="220" y="105" width="25.14" height="16" rx="3" fill="#125aca"/>
+<text x="256.14" y="119" fill="#125aca">15.76</text>
+<text x="36" y="184">Flight totals</text>
+<rect x="220" y="159" width="212.90" height="16" rx="3" fill="#125aca"/>
+<text x="443.90" y="173" fill="#125aca">133.49</text>
+<text x="36" y="238">JFK to LAX</text>
+<rect x="220" y="213" width="176.68" height="16" rx="3" fill="#125aca"/>
+<text x="407.68" y="227" fill="#125aca">110.78</text>
+<text x="36" y="292">Airline join</text>
+<rect x="220" y="267" width="555.00" height="16" rx="3" fill="#125aca"/>
+<text x="786.00" y="281" fill="#125aca">347.99</text>
+<text x="36" y="346">Late by origin/day</text>
+<rect x="220" y="321" width="165.94" height="16" rx="3" fill="#125aca"/>
+<text x="396.94" y="335" fill="#125aca">104.05</text>
+<text x="36" y="400">Longest delays</text>
+<rect x="220" y="375" width="303.80" height="16" rx="3" fill="#125aca"/>
+<text x="534.80" y="389" fill="#125aca">190.49</text>
+<text x="494" y="451" fill="#a63e1b" font-weight="bold">Split · 13,502 flights per board</text>
+<rect x="220" y="126" width="23.45" height="16" rx="3" fill="#a63e1b"/>
+<text x="254.45" y="140" fill="#a63e1b">14.70</text>
+<rect x="220" y="180" width="119.41" height="16" rx="3" fill="#a63e1b"/>
+<text x="350.41" y="194" fill="#a63e1b">74.87</text>
+<rect x="220" y="234" width="101.55" height="16" rx="3" fill="#a63e1b"/>
+<text x="332.55" y="248" fill="#a63e1b">63.68</text>
+<rect x="220" y="288" width="291.93" height="16" rx="3" fill="#a63e1b"/>
+<text x="522.93" y="302" fill="#a63e1b">183.05</text>
+<rect x="220" y="342" width="95.62" height="16" rx="3" fill="#a63e1b"/>
+<text x="326.62" y="356" fill="#a63e1b">59.96</text>
+<rect x="220" y="396" width="165.16" height="16" rx="3" fill="#a63e1b"/>
+<text x="396.16" y="410" fill="#a63e1b">103.56</text>
+</g></svg>

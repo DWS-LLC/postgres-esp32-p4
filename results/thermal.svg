@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="478" viewBox="0 0 920 478" role="img"><title>Die temperature under mixed load</title><desc>On-chip readings in °C at roughly ten-second intervals, one worker per board.</desc>
+<rect width="920" height="478" rx="15" fill="#f7f9fd"/><g font-family="Helvetica,Arial,sans-serif" fill="#142338">
+<text x="42" y="49" font-size="29" font-weight="700">Die temperature under mixed load</text>
+<text x="42" y="83" font-size="19">On-chip readings in °C at roughly ten-second intervals, one worker per board.</text>
+<path d="M92 386.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="392.0">0</text>
+<path d="M92 319.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="325.0">15</text>
+<path d="M92 252.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="258.0">30</text>
+<path d="M92 185.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="191.0">45</text>
+<path d="M92 118.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="124.0">60</text>
+<text font-size="17" text-anchor="middle" x="92.0" y="415">0</text>
+<text font-size="17" text-anchor="middle" x="156.5" y="415">10</text>
+<text font-size="17" text-anchor="middle" x="221.0" y="415">20</text>
+<text font-size="17" text-anchor="middle" x="285.5" y="415">30</text>
+<text font-size="17" text-anchor="middle" x="350.0" y="415">40</text>
+<text font-size="17" text-anchor="middle" x="414.5" y="415">50</text>
+<text font-size="17" text-anchor="middle" x="479.0" y="415">60</text>
+<text font-size="17" text-anchor="middle" x="543.5" y="415">70</text>
+<text font-size="17" text-anchor="middle" x="608.0" y="415">80</text>
+<text font-size="17" text-anchor="middle" x="672.5" y="415">90</text>
+<text font-size="17" text-anchor="middle" x="737.0" y="415">100</text>
+<text font-size="17" text-anchor="middle" x="801.5" y="415">110</text>
+<text font-size="17" text-anchor="middle" x="866.0" y="415">120</text>
+<polyline points="92.0,197.5 156.5,193.0 221.0,193.0 285.5,188.6 350.0,188.6 414.5,188.6 479.0,188.6 543.5,188.6 608.0,188.6 672.5,188.6 737.0,188.6 801.5,188.6 866.0,184.1" stroke="#125aca" stroke-width="4" fill="none"/>
+<circle cx="92.0" cy="197.50666325887045" r="7" fill="#125aca"><title>42.20</title></circle>
+<circle cx="156.5" cy="193.03999659220378" r="7" fill="#125aca"><title>43.20</title></circle>
+<circle cx="221.0" cy="193.03999659220378" r="7" fill="#125aca"><title>43.20</title></circle>
+<circle cx="285.5" cy="188.5733299255371" r="7" fill="#125aca"><title>44.20</title></circle>
+<circle cx="350.0" cy="188.5733299255371" r="7" fill="#125aca"><title>44.20</title></circle>
+<circle cx="414.5" cy="188.5733299255371" r="7" fill="#125aca"><title>44.20</title></circle>
+<circle cx="479.0" cy="188.5733299255371" r="7" fill="#125aca"><title>44.20</title></circle>
+<circle cx="543.5" cy="188.5733299255371" r="7" fill="#125aca"><title>44.20</title></circle>
+<circle cx="608.0" cy="188.5733299255371" r="7" fill="#125aca"><title>44.20</title></circle>
+<circle cx="672.5" cy="188.5733299255371" r="7" fill="#125aca"><title>44.20</title></circle>
+<circle cx="737.0" cy="188.5733299255371" r="7" fill="#125aca"><title>44.20</title></circle>
+<circle cx="801.5" cy="188.5733299255371" r="7" fill="#125aca"><title>44.20</title></circle>
+<circle cx="866.0" cy="184.10666325887044" r="7" fill="#125aca"><title>45.20</title></circle>
+<text x="92" y="454" fill="#125aca" font-size="18" font-weight="bold">A · °C by elapsed seconds</text>
+<polyline points="92.0,177.0 156.5,172.5 221.0,172.5 285.5,172.5 350.0,172.5 414.5,172.5 479.0,172.5 543.5,172.5 608.0,172.5 672.5,172.5 737.0,168.0 801.5,172.5 866.0,168.0" stroke="#a63e1b" stroke-dasharray="10,8" stroke-width="4" fill="none"/>
+<rect x="88.0" y="172.96000340779622" width="8" height="8" fill="#a63e1b"><title>46.80</title></rect>
+<rect x="152.5" y="168.49333674112955" width="8" height="8" fill="#a63e1b"><title>47.80</title></rect>
+<rect x="217.0" y="168.49333674112955" width="8" height="8" fill="#a63e1b"><title>47.80</title></rect>
+<rect x="281.5" y="168.49333674112955" width="8" height="8" fill="#a63e1b"><title>47.80</title></rect>
+<rect x="346.0" y="168.49333674112955" width="8" height="8" fill="#a63e1b"><title>47.80</title></rect>
+<rect x="410.5" y="168.49333674112955" width="8" height="8" fill="#a63e1b"><title>47.80</title></rect>
+<rect x="475.0" y="168.49333674112955" width="8" height="8" fill="#a63e1b"><title>47.80</title></rect>
+<rect x="539.5" y="168.49333674112955" width="8" height="8" fill="#a63e1b"><title>47.80</title></rect>
+<rect x="604.0" y="168.49333674112955" width="8" height="8" fill="#a63e1b"><title>47.80</title></rect>
+<rect x="668.5" y="168.49333674112955" width="8" height="8" fill="#a63e1b"><title>47.80</title></rect>
+<rect x="733.0" y="164.02667007446288" width="8" height="8" fill="#a63e1b"><title>48.80</title></rect>
+<rect x="797.5" y="168.49333674112955" width="8" height="8" fill="#a63e1b"><title>47.80</title></rect>
+<rect x="862.0" y="164.02667007446288" width="8" height="8" fill="#a63e1b"><title>48.80</title></rect>
+<text x="502" y="454" fill="#a63e1b" font-size="18" font-weight="bold">B · °C by elapsed seconds</text>
+</g></svg>

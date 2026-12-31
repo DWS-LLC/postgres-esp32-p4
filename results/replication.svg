@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="478" viewBox="0 0 920 478" role="img"><title>Two-phase updates across both boards</title><desc>One set update per transaction. Both copies checked. Four seconds per setting.</desc>
+<rect width="920" height="478" rx="15" fill="#f7f9fd"/><g font-family="Helvetica,Arial,sans-serif" fill="#142338">
+<text x="42" y="49" font-size="29" font-weight="700">Two-phase updates across both boards</text>
+<text x="42" y="83" font-size="19">One set update per transaction. Both copies checked. Four seconds per setting.</text>
+<path d="M92 386.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="392.0">0</text>
+<path d="M92 319.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="325.0">2,500</text>
+<path d="M92 252.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="258.0">5,000</text>
+<path d="M92 185.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="191.0">7,500</text>
+<path d="M92 118.0 H866" stroke="#ccd5e5"/>
+<text font-size="17" text-anchor="end" x="80" y="124.0">10,000</text>
+<text font-size="17" text-anchor="middle" x="92.0" y="415">1</text>
+<text font-size="17" text-anchor="middle" x="246.8" y="415">32</text>
+<text font-size="17" text-anchor="middle" x="401.6" y="415">128</text>
+<text font-size="17" text-anchor="middle" x="556.4" y="415">256</text>
+<text font-size="17" text-anchor="middle" x="711.2" y="415">512</text>
+<text font-size="17" text-anchor="middle" x="866.0" y="415">1024</text>
+<polyline points="92.0,385.4 246.8,366.3 401.6,319.2 556.4,278.0 711.2,224.1 866.0,168.9" stroke="#125aca" stroke-width="4" fill="none"/>
+<circle cx="92.0" cy="385.3543134277139" r="7" fill="#125aca"><title>24.09</title></circle>
+<circle cx="246.8" cy="366.2556636431308" r="7" fill="#125aca"><title>736.73</title></circle>
+<circle cx="401.6" cy="319.1927437896901" r="7" fill="#125aca"><title>2,492.81</title></circle>
+<circle cx="556.4" cy="277.9512749737777" r="7" fill="#125aca"><title>4,031.67</title></circle>
+<circle cx="711.2" cy="224.1456499006547" r="7" fill="#125aca"><title>6,039.34</title></circle>
+<circle cx="866.0" cy="168.86171713839718" r="7" fill="#125aca"><title>8,102.17</title></circle>
+<text x="92" y="454" fill="#125aca" font-size="18" font-weight="bold">Replicated rows/s by rows per commit</text>
+</g></svg>
