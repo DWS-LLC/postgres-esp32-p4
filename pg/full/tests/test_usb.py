@@ -9,22 +9,60 @@ import usb
 from verify import p4
 
 
+def flash_info(revision="3.2", size="32MB"):
+    return f"Chip is ESP32-P4 (revision v{revision})\nDetected flash size: {size}\n"
+
+
 class UsbTests(unittest.TestCase):
+    def test_check_only_reads_chip_info(self):
+        with (
+            patch.object(usb, "plan") as plan,
+            patch.object(usb.sys, "argv", ["usb.py", "--check-board", "mock"]),
+            patch.object(p4, "cluster_lock") as lock,
+            patch.object(usb.subprocess, "check_output", return_value=flash_info("3.1")) as info,
+            patch.object(usb.subprocess, "run") as command,
+        ):
+            usb.main()
+        lock.assert_called_once()
+        plan.assert_not_called()
+        info.assert_called_once()
+        self.assertEqual(info.call_args.args[0][-3:], ["--port", "mock", "flash_id"])
+        command.assert_not_called()
+
+    def test_wrong_chip_or_size_stops_before_blank_check(self):
+        for output in [
+            flash_info("1.3"),
+            flash_info("3.0"),
+            flash_info("4.0"),
+            flash_info("3.100"),
+            flash_info(size="16MB"),
+            flash_info().replace("ESP32-P4", "ESP32-S3"),
+            "Detected flash size: 32MB",
+        ]:
+            with (
+                self.subTest(output=output),
+                patch.object(usb.subprocess, "check_output", return_value=output),
+                patch.object(usb.subprocess, "run") as command,
+            ):
+                with self.assertRaises(RuntimeError):
+                    usb.provision("mock", [])
+                command.assert_not_called()
+
     def test_recovery_policy(self):
         for version, legacy in [(p4.RECOVERY, False), (p4.LEGACY, True)]:
-            board = dict(slot="ota_1", version=version, pending=False)
+            board = {"slot": "ota_1", "version": version, "pending": False}
             self.assertTrue(p4.confirmed_recovery(board, legacy=legacy))
             self.assertFalse(p4.confirmed_recovery(board, legacy=not legacy))
-            for bad in [dict(slot="ota_0"), dict(version="other"), dict(pending=True)]:
+            for bad in [{"slot": "ota_0"}, {"version": "other"}, {"pending": True}]:
                 self.assertFalse(p4.confirmed_recovery(board | bad, legacy=legacy))
             del board["pending"]
             self.assertEqual(p4.confirmed_recovery(board, legacy=legacy), legacy)
-            self.assertTrue(p4.recovery_spare(dict(spare_slot="ota_1", spare_version=version)))
+            self.assertTrue(p4.recovery_spare({"spare_slot": "ota_1", "spare_version": version}))
 
     def test_no_write_when_nonempty(self):
         error = subprocess.CalledProcessError(2, ["esptool", "verify_flash"])
         with (
-            patch.object(usb.subprocess, "check_output", return_value="Detected flash size: 32MB"),
+            patch.object(usb.subprocess, "check_output", return_value=flash_info()),
             patch.object(usb.subprocess, "run", side_effect=error) as command,
             self.assertRaises(subprocess.CalledProcessError),
         ):
@@ -44,7 +82,7 @@ class UsbTests(unittest.TestCase):
             calls.append(args)
 
         with (
-            patch.object(usb.subprocess, "check_output", return_value="Detected flash size: 32MB"),
+            patch.object(usb.subprocess, "check_output", return_value=flash_info()),
             patch.object(usb.subprocess, "run", side_effect=esptool),
         ):
             usb.provision("mock", [(usb.RECOVERY_OFFSET, Path("recovery.bin"))])
@@ -54,10 +92,20 @@ class UsbTests(unittest.TestCase):
         self.assertNotIn("0x10000", calls[1])
 
     def test_wait_for_the_advertised_recovery(self):
-        prev = dict(
-            mac="test", slot="ota_0", boot_id=11, spare_slot="ota_1", spare_version=p4.RECOVERY
-        )
-        current = dict(mac="test", slot="ota_1", boot_id=12, version=p4.RECOVERY, pending=False)
+        prev = {
+            "mac": "test",
+            "slot": "ota_0",
+            "boot_id": 11,
+            "spare_slot": "ota_1",
+            "spare_version": p4.RECOVERY,
+        }
+        current = {
+            "mac": "test",
+            "slot": "ota_1",
+            "boot_id": 12,
+            "version": p4.RECOVERY,
+            "pending": False,
+        }
         with patch.object(p4.time, "sleep"), patch.object(p4, "status", return_value=current):
             self.assertEqual(p4.wait_boot("host", prev, "recover"), current)
             current["version"] = p4.LEGACY

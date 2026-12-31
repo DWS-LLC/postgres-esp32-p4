@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -22,7 +23,6 @@ if tuple(sorted(BOARDS)) != ("A", "B"):
 BOARDS = {name: tuple(BOARDS[name]) for name in ("A","B")}
 if inventory.is_file():
     import ipaddress
-    import re
     for ip, mac in BOARDS.values():
         ipaddress.IPv4Address(ip)
         if not re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
@@ -30,6 +30,16 @@ if inventory.is_file():
     if any(len(set(pair))!=2 for pair in zip(*BOARDS.values())):
         raise ValueError("Board addresses and MACs must be distinct")
 VERSION = "3.0.0-pg16.13-sub"
+
+# ESP-IDF encodes the silicon revision as major * 100 + minor.
+REV_MIN, REV_MAX = 301, 399
+
+
+def supported_revision(revision):
+    if not isinstance(revision, str) or not re.fullmatch(r"[0-9]\.[0-9]{1,2}", revision):
+        return False
+    major, minor = map(int, revision.split("."))
+    return REV_MIN <= major * 100 + minor <= REV_MAX
 
 
 def require(ok, message):
@@ -123,7 +133,7 @@ def status(name, version=VERSION):
     host, mac = BOARDS[name]
     board = p4.status(host)
     require(board["mac"] == mac and board["base_mac"] == mac and board["ip"] == host, "wrong board")
-    require(board["version"] == version and board["chip"] == "esp32p4" and board["revision"] == "3.2"
+    require(board["version"] == version and board["chip"] == "esp32p4" and supported_revision(board["revision"])
             and board["idf"] == "v5.5.7" and board["psram_bytes"] == 33554432
             and board["flash_bytes"] == 33554432, "unexpected hardware or firmware")
     if version == VERSION:

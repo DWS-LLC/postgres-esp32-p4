@@ -53,7 +53,7 @@ def healthy(name, *, timeout=30):
         and b["ip"] == host
         and b["idf"] == "v5.5.7"
         and b["chip"] == "esp32p4"
-        and b["revision"] == "3.2"
+        and check.supported_revision(b["revision"])
         and b["psram_bytes"] == b["flash_bytes"] == 33554432,
         f"wrong board {name}",
     )

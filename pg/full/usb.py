@@ -1,7 +1,8 @@
-"""Prepare a recovery-only USB install. No device access without --flash-blank."""
+"""Plan a recovery-only USB install. Only --flash-blank can write to a device."""
 
 import argparse
 import json
+import re
 import struct
 import subprocess
 import sys
@@ -9,7 +10,8 @@ import tempfile
 from pathlib import Path
 
 import verify
-from verify import ROOT, OUT, p4, require
+from check import REV_MAX, REV_MIN, supported_revision
+from verify import OUT, ROOT, p4, require
 
 FLASH = 32 * 1024**2
 SLOT = 8 * 1024**2
@@ -53,9 +55,14 @@ def plan():
     for suffix in ("recovery", "fast"):
         settings = (OUT / f"sdkconfig.{suffix}").read_text().splitlines()
         require("CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y" in settings, "rollback disabled")
+        require(
+            f"CONFIG_ESP_REV_MIN_FULL={REV_MIN}" in settings
+            and f"CONFIG_ESP_REV_MAX_FULL={REV_MAX}" in settings,
+            f"unexpected silicon revision range in {suffix} build",
+        )
     config = json.loads((recovery / "flasher_args.json").read_text())
     require(
-        config["flash_settings"] == dict(flash_mode="dio", flash_size="32MB", flash_freq="80m")
+        config["flash_settings"] == {"flash_mode": "dio", "flash_size": "32MB", "flash_freq": "80m"}
         and config["extra_esptool_args"]["chip"] == "esp32p4",
         "unexpected target",
     )
@@ -64,11 +71,20 @@ def plan():
     return [(0x2000, boot), (0x8000, table), (RECOVERY_OFFSET, app)]
 
 
-def provision(port, files):
+def check_board(port):
     tool = [sys.executable, "-m", "esptool", "--chip", "esp32p4", "--port", port]
     info = subprocess.check_output(tool + ["flash_id"], text=True)
     print(info)
-    require("Detected flash size: 32MB" in info, "expected a 32 MiB board")
+    # ESP-IDF 5.5 ships esptool 4.x. Unknown output must fail closed.
+    chip = re.search(r"^Chip is ESP32-P4 \(revision v([0-9.]+)\)$", info, re.MULTILINE)
+    require(chip and supported_revision(chip[1]), "expected ESP32-P4 silicon v3.1 to v3.99")
+    require("Detected flash size: 32MB" in info.splitlines(), "expected a 32 MiB board")
+    print("Chip revision and flash size match. Flash contents have not been checked.")
+    return tool
+
+
+def provision(port, files):
+    tool = check_board(port)
     with tempfile.TemporaryDirectory() as tmp:
         blank = Path(tmp) / "blank.bin"
         blank.write_bytes(b"\xff" * FLASH)
@@ -82,8 +98,14 @@ def provision(port, files):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--flash-blank", metavar="PORT", help="provision one unused board via USB")
+    action = parser.add_mutually_exclusive_group()
+    action.add_argument("--check-board", metavar="PORT", help="check silicon and flash size only")
+    action.add_argument("--flash-blank", metavar="PORT", help="provision one unused board via USB")
     args = parser.parse_args()
+    if args.check_board:
+        with p4.cluster_lock():
+            check_board(args.check_board)
+        return
     files = plan()
     for address, file in files:
         print(f"{address:#010x}  {file.relative_to(ROOT)}  {file.stat().st_size:,} bytes")

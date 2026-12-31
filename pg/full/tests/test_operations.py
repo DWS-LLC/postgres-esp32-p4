@@ -28,6 +28,7 @@ class Operations(unittest.TestCase):
     def test_locked_tools(self):
         with p4.cluster_lock():
             for args in [
+                ["usb.py", "--check-board", "mock"],
                 ["pgbench_wire.py"],
                 ["capacity.py", "clients"],
                 ["flights.py"],
@@ -52,6 +53,7 @@ class Operations(unittest.TestCase):
                         cwd=Path(__file__).resolve().parents[1],
                         text=True,
                         capture_output=True,
+                        check=False,
                         timeout=10,
                         env={**os.environ, "P4_STATE_DIR": str(p4.STATE)},
                     )

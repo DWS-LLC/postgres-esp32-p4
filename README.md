@@ -8,13 +8,15 @@ The [build](pg/full/build.py) compiles 805 upstream C files. It patches three of
 
 [USB quickstart](#blank-board-usb-quickstart) · [Offline checks](#run-the-checks) · [Flight queries](#january-flights-out-of-new-york) · [Mac comparison](#esp32-p4-and-m5-max) · [Cost and power](#cost-and-power) · [Research article](https://research.dws.rip/p4)
 
-<a href="https://research.dws.rip/p4#terminal"><img src="results/p4-bench.png" width="330" alt="Two ESP32-P4 PoE boards on the test bench"></a>
+<a href="https://research.dws.rip/p4#terminal"><img src="results/p4-bench.jpg" width="500" alt="Two ESP32-P4 PoE boards on the test bench"></a>
 
 The two boards on the bench. The cat hair came free. [Watch the 16-second terminal session](https://research.dws.rip/p4#terminal) or download the [asciicast](results/p4.cast). The shell helper calls `p4.py` with a pinned Ethernet MAC and displays the JSON rows with `jq`. The sample tables are from the [two-board example](#two-phase-writes).
 
 ## Blank-board USB quickstart
 
-Use one **blank** Waveshare ESP32-P4-POE-ETH (rev 3.2, 32 MiB flash and PSRAM), its USB data cable, Ethernet with DHCP, and a trusted LAN. One board is enough. You build both images here. No other firmware download or two-board inventory is required.
+Use one new Waveshare ESP32-P4-POE-ETH with **ESP32-P4 silicon rev 3.1 or later in the 3.x series**, 32 MiB flash and 32 MiB PSRAM. We tested rev 3.2. Check the chip revision over USB before erasing anything. A PCB version or product name alone won’t tell you whether the firmware will boot. [Rev 1.3 and 3.0 need different builds](https://docs.waveshare.com/ESP32-P4-WIFI6-POE-ETH/ESP-IDF).
+
+You’ll need a USB data cable, Ethernet with DHCP and a trusted LAN. Both images build from this checkout. If the board already runs this project, use [signed updates](pg/full/README.md#signed-board-rollout) and leave its recovery slot intact.
 
 These steps target macOS with Bash, Xcode Command Line Tools, Python 3.11 or newer, OpenSSL, uv, GNU Make, Perl, bison, flex, curl and shasum. Install [ESP-IDF v5.5.7 for ESP32-P4](https://docs.espressif.com/projects/esp-idf/en/v5.5.7/esp32p4/get-started/index.html). Start a Bash shell and activate its Python environment. Adjust the export path to match the installation.
 
@@ -43,22 +45,57 @@ export P4_KEY="$P4_STATE_DIR/control.key"
 
 Back up the private key outside the repository. The shell commands reuse it when present. Only the public key goes into the images. Wait for `PASS RV32` and the three-line flash plan. With no port argument, [usb.py](pg/full/usb.py) checks the key, image digest, rollback settings, chip target and partition layout without opening a device.
 
-### 2. Install recovery once over USB
+### 2. Check the chip and flash over USB
 
 Connect the Ethernet cable and the board’s USB serial port. Use the device name from your OS, for example `/dev/cu.usbmodem101` on macOS. Close any serial monitor before flashing.
 
 ```bash
 python3 -m serial.tools.list_ports
 PORT=/dev/cu.usbmodem101    # replace with your device
+python3 pg/full/usb.py --check-board "$PORT"
+```
+
+The check runs `esptool flash_id` without writing to flash. Look for `ESP32-P4 (revision v3.1)` or a later 3.x revision and `Detected flash size: 32MB`. Check the PSRAM size against the board specification separately. Stop on any mismatch, unknown revision or security warning. Don’t use `--force`. These commands use [esptool 4.x](https://docs.espressif.com/projects/esptool/en/release-v4/esp32/esptool/basic-commands.html) from ESP-IDF v5.5.7.
+
+**If the new board is already blank, skip to step 3.** A new board may have a factory demo. The installer checks all 32 MiB and refuses to write over anything. A failed blank check alone doesn’t identify what’s on the board.
+
+#### Optional erase for a new board with a factory demo
+
+Only proceed if you’ve identified the factory image and want to replace it. Disconnect other boards, confirm the USB port and save a private copy of the entire flash. Use a new filename for each board.
+
+```bash
+backup=$(mktemp -d "$P4_STATE_DIR/factory.XXXXXXXX") && (
+  set -e
+  python3 -m esptool --chip esp32p4 --port "$PORT" --baud 921600 --after no_reset read_flash 0 0x2000000 "$backup/flash.partial"
+  test "$(wc -c < "$backup/flash.partial")" -eq 33554432
+  python3 -m esptool --chip esp32p4 --port "$PORT" --after no_reset verify_flash 0 "$backup/flash.partial"
+  mv "$backup/flash.partial" "$backup/flash.bin"
+  echo "Verified backup in $backup"
+)
+```
+
+Wait for the verified backup message. **The next command permanently removes the bootloader, partition table, firmware and data from the selected board.** Never run it on an installed board, a board with secure boot or flash encryption, or one with unknown contents. If the backup failed, stop.
+
+```bash
+test -n "$backup" && test "$(wc -c < "$backup/flash.bin")" -eq 33554432 &&
+  python3 -m esptool --chip esp32p4 --port "$PORT" --after no_reset verify_flash 0 "$backup/flash.bin" &&
+  python3 -m esptool --chip esp32p4 --port "$PORT" erase_flash
+```
+
+### 3. Install recovery once over USB
+
+Check the port again if USB reconnected. [Enter download mode](https://docs.waveshare.com/ESP32-P4-WIFI6-POE-ETH/FAQ) if needed. Run the installer on the blank board.
+
+```bash
 python3 pg/full/usb.py --flash-blank "$PORT"
 python3 -m serial.tools.miniterm "$PORT" 115200
 ```
 
-The USB command checks for 32 MiB of erased flash before writing anything. On a mismatch, **stop**. Never run it on an installed board. It writes the IDF bootloader, partition table and management-only recovery app in `ota_1`. It leaves `ota_0` and OTA metadata blank. On first boot the [IDF bootloader](https://github.com/espressif/esp-idf/blob/v5.5.7/components/bootloader_support/src/bootloader_utility.c#L576-L617) tries the empty slot, finds recovery in the second slot and marks it valid. An invalid image message for the empty slot is expected. A plain `idf.py flash` puts the app in the wrong slot for this procedure.
+If the blank check fails, return to step 2 and identify the contents before deciding whether to proceed. The installer never erases the entire chip. It writes the IDF bootloader, partition table and management-only recovery app in `ota_1`. It leaves `ota_0` and OTA metadata blank. On first boot the [IDF bootloader](https://github.com/espressif/esp-idf/blob/v5.5.7/components/bootloader_support/src/bootloader_utility.c#L576-L617) tries the empty slot, finds recovery in the second slot and marks it valid. An invalid image message for the empty slot is expected. A plain `idf.py flash` puts the app in the wrong slot for this procedure.
 
 Press RESET if you missed the startup log. Record the Ethernet MAC from serial diagnostics and the DHCP address from the lease log. Exit miniterm with Ctrl+]. The recovery build has diagnostics, reboot and signed update routes. It has no SQL endpoint.
 
-### 3. Install PostgreSQL and check the result
+### 4. Install PostgreSQL and check the result
 
 Replace both example values with the ones you recorded. Reserve the DHCP lease through the reboot.
 
@@ -248,7 +285,11 @@ Across the two-minute read, mixed, and replicated update tests, the highest samp
 
 ## ESP32-P4 and M5 Max
 
-**Compute only, everything in RAM.** We used the same 16,000 accounts, account IDs as balances, PostgreSQL 16.13, simple queries and a 600-second timer on both systems. Stock pgbench ran 100 clients on two threads. The P4 adapter batched up to **100 reads per signed request**. Each SELECT had its own transaction and returned its own value. The M5 Max used a local Unix socket and 100 PostgreSQL sessions.
+**One backend each, with saved plans.** Board A managed **4,549 reads/s**, about **1/21** of one M5 Max backend’s **96,088 reads/s**. Both looked up balances in the same 1,000 accounts. The P4 ran its loop on board for 120 seconds and returned a checksum per group. Native pgbench used prepared statements over a Unix socket for 10 seconds and received each balance. [Raw measurements](results/measurements.json)
+
+### What 100 clients saw
+
+**Compute only, everything in RAM.** We used the same 16,000 accounts, account IDs as balances, PostgreSQL 16.13, simple queries and a 600-second timer on both systems. Stock pgbench ran 100 clients on two threads. The P4 adapter batched up to **100 reads per signed request** on one backend. Each SELECT had its own transaction and returned its own value. The 18-core M5 Max used a local Unix socket and 100 PostgreSQL sessions.
 
 | Random indexed read | Transactions/s | Client cycle | Completed |
 | --- | ---: | ---: | ---: |

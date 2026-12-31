@@ -80,10 +80,16 @@ class RecoveryTests(unittest.TestCase):
         }
         with patch.object(verify.p4, "status", return_value=status):
             self.assertEqual(c.live("A"), status)
+            for rev in ["3.1", "3.10", "3.99"]:
+                with patch.dict(status, revision=rev):
+                    self.assertEqual(c.live("A"), status)
             with self.assertRaises(RuntimeError):
                 verify.live("A")
             for key, value in [
                 ("mac", "different"),
+                ("revision", "1.3"),
+                ("revision", "3.0"),
+                ("revision", "4.0"),
                 ("pending", True),
                 ("spare_version", "missing"),
             ]:
