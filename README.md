@@ -1,12 +1,12 @@
 # PostgreSQL 16.13 on the ESP32-P4
 
-This port runs the PostgreSQL single-user backend on a 400 MHz RISC-V microcontroller. We tested it on two Waveshare ESP32-P4-POE-ETH boards. Each board has 32 MiB of PSRAM, an Ethernet port, and enough room to join a month of New York flight records to a table of airlines.
+This port runs the PostgreSQL single-user backend on a 400 MHz RISC-V microcontroller. We paid **$25 each** for two Waveshare ESP32-P4-POE-ETH boards. Each board has 32 MiB of PSRAM, an Ethernet port, and enough room to join a month of New York flight records to a table of airlines.
 
 **One board returned 689 account balances per second to 100 pgbench clients.** That’s 35.0% of the [read rate AWS published for an RDS `db.m5.large`](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/). Both tests ran for ten minutes. The Mac grouped up to 100 reads in each signed request to a single backend. The board held 16,000 accounts in volatile memory. AWS used 100 million accounts. On the seven-command mixed workload, the other board reached 9.59 transactions per second, 0.77% of the published rate. [What the comparison measures](#esp32-p4-mac-and-aws)
 
 The main constraint is persistence. A reboot erases the writable database, including the write-ahead log (WAL). A Mac can restore the tables it manages from a journal. If you send a write directly to a board, keep your own copy.
 
-[Run the checks](#run-the-checks) · [Build and deploy](pg/full/README.md) · [Flight queries](#january-flights-out-of-new-york) · [Recovery](#two-phase-writes) · [Research article](https://research.dws.rip/p4)
+[Run the checks](#run-the-checks) · [Build and deploy](pg/full/README.md) · [Flight queries](#january-flights-out-of-new-york) · [Cost and power](#cost-and-power) · [Recovery](#two-phase-writes) · [Research article](https://research.dws.rip/p4)
 
 ## Run the checks
 
@@ -169,7 +169,7 @@ The clock includes signing, transport, host checks, and maintenance. Each board 
 
 ![The die sensors started the mixed test at 42.2 °C on A and 46.8 °C on B](results/thermal.svg)
 
-Across the two-minute read, mixed, and replicated update tests, the highest samples were 45.2 °C on A and 48.8 °C on B. We measured die temperature. We did not measure ambient temperature or power draw.
+Across the two-minute read, mixed, and replicated update tests, the highest samples were 45.2 °C on A and 48.8 °C on B. The boards logged die temperature. We read [power separately at the PoE switch](#cost-and-power).
 
 ## ESP32-P4, Mac and AWS
 
@@ -217,6 +217,43 @@ We ran no cloud instances. The table rounds published rates to whole TPS. An `n/
 - [AWS measured RDS for PostgreSQL](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/) with 8 GB of memory and an io1 volume provisioned for 3,000 IOPS. The test ran for 600 seconds.
 - [Percona tested PostgreSQL 13.1 on EC2](https://www.percona.com/blog/postgresql-on-arm-based-aws-ec2-instances-is-it-any-good/) for 600 seconds with 128 GiB RAM and 32 GB shared buffers. The dataset fit in memory. The [Intel Xeon and Graviton2 instances](https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html) used two local NVMe drives in RAID 0 and a single NVMe drive, respectively.
 - [AWS tested Aurora PostgreSQL](https://d1.awsstatic.com/product-marketing/Aurora/RDS_Aurora_PostgreSQL_Performance_Assessment_Benchmarking_V1-0.pdf) on a [488 GiB Intel Xeon R4](https://aws.amazon.com/ec2/instance-types/memory-optimized/) for an hour at scale 10,000 with prepared statements. The RDS and Aurora figures exclude connection setup.
+
+## Cost and power
+
+The two boards cost **$50 up front**. We already had the PoE switch and the Mac. The Mac ran the clients, signed every request and kept the replication journal. A reader starting from scratch would need to budget for those jobs too.
+
+The UniFi switch showed **0.78 W idle** on a board’s PoE port. The highest reading we saw was **about 1.87 W**. We didn’t log port power alongside pgbench, so we don’t know the average draw for either workload or the peak between samples.
+
+For a 365-day year at **$0.20/kWh**, we applied those readings to both ports. Each board spends the indicated time at 1.87 W and the rest of the day at 0.78 W.
+
+| Hours a day at the high reading | Pair kWh/year | Pair electricity/year | Boards plus first year of electricity |
+| ---: | ---: | ---: | ---: |
+| 0 | 13.67 | $2.73 | $52.73 |
+| 6 | 18.44 | $3.69 | $53.69 |
+| 12 | 23.21 | $4.64 | $54.64 |
+| 24 | 32.76 | $6.55 | $56.55 |
+
+These figures cover the two ports. Each additional watt drawn continuously by the Mac or switch adds 8.76 kWh a year, or $1.75 at this rate. The [interactive calculator](https://research.dws.rip/p4#power) and [offline script](pg/full/cost.py) let you include that overhead once.
+
+If a port averaged 1.87 W during the [ten-minute tests](results/capacity/pgbench.json), dividing watts by transactions per second would give **2.71 mJ per read** on A (about 368 reads per joule) and **194.93 mJ per mixed transaction** on B. To measure either figure, integrate the port’s power over the same interval as the verified transaction count, including the last reply, then divide joules by that count.
+
+```sh
+python3 pg/full/cost.py --hours-high 6 --usd-per-kwh 0.20 --shared-watts 0
+```
+
+### What would the RDS instance cost?
+
+We priced 730 hours of On-Demand, Single-AZ PostgreSQL in Northern Virginia using the [18 December 2026 AWS price list](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonRDS/20261218175724/us-east-1/index.csv). The [2021 study](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/) specifies io1 and 3,000 IOPS. We chose 100 GiB for both examples because the article leaves the volume size unspecified.
+
+| Monthly example | Calculation in USD | Total |
+| --- | --- | ---: |
+| `db.m5.large` compute alone | 730 hours × 0.178 | $129.94 |
+| Compute and 100 GiB gp3 | 129.94 + 100 × 0.115 | $141.44 |
+| Compute and 100 GiB io1, 3,000 IOPS | 129.94 + 100 × 0.125 + 3,000 × 0.10 | $442.44 |
+
+[At this size gp3 includes 3,000 IOPS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_Storage.html). AWS measured throughput on io1 only. To verify the rates, download the linked CSV and append `--verify-csv path/to/index.csv` to the command above.
+
+The RDS examples cover compute and the specified storage. They exclude extra backups, data transfer, discounts and taxes. RDS supplies managed, persistent storage. Our $50 buys two volatile databases. AWS reported no instance wattage, so we can’t compare energy efficiency across platforms.
 
 ## Two-phase writes
 
