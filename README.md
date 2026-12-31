@@ -1,96 +1,156 @@
-# PostgreSQL on two ESP32-P4s
+# PostgreSQL 16.13 on the ESP32-P4
 
-**3,969.79 signed point reads/s** across two 400 MHz microcontrollers over Ethernet. Each board also ran a join over **27,004 NYC flights** and 16 airlines. Both boards and a split run returned the same answers as native PostgreSQL.
+This port runs the PostgreSQL single-user backend on a 400 MHz RISC-V microcontroller. We tested it on two Waveshare ESP32-P4-POE-ETH boards. Each board has 32 MiB of PSRAM, an Ethernet port, and enough room to join a month of New York flight records to a table of airlines.
 
-[Research page](https://research.dws.rip/p4) · [ESP32-P4, Mac and AWS](#esp32-p4-mac-and-aws) · [Build and deployment guide](pg/full/README.md) · [Measurements](results/measurements.json) · [Flight SQL and results](results/flights.json)
+One PoE board beat the [read rate AWS published for an RDS `db.m5.large`](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/). It sustained **4,549 read transactions per second** against AWS’s 1,969. Our worker picked from 1,000 accounts in RAM. The AWS clients picked from 100 million. The [comparison](#esp32-p4-mac-and-aws) explains where we saved time and what we counted.
 
-Each P4 runs PostgreSQL 16.13 in a single FreeRTOS task. The upstream backend parses SQL, reads its catalogs, chooses plans and executes them against its own heap, indexes, buffers and WAL. A separate HTTP task checks signatures and returns JSON. There is one shared session per board and no pgwire listener.
+The main constraint is persistence. A reboot erases the writable database, including the write-ahead log (WAL). A Mac can restore the tables it manages from a journal. If you send a write directly to a board, keep your own copy.
 
-A Mac coordinates two-phase commit for managed tables. Both P4s must prepare before the Mac syncs a decision to disk. The coordinator commits and checks both copies before it returns success. A reboot clears the P4’s writable PSRAM disk. Only the managed data can be rebuilt from the Mac journal.
+[Run the checks](#run-the-checks) · [Build and deploy](pg/full/README.md) · [Flight queries](#january-flights-out-of-new-york) · [Recovery](#two-phase-writes) · [Research article](https://research.dws.rip/p4)
+
+## Run the checks
+
+### Check the release without hardware
+
+Use Python 3.11 or later on a Unix host. We tested the commands on macOS. The tests and chart generator use the standard library. After the clone, you can run these commands offline.
+
+```sh
+git clone https://github.com/DWS-LLC/postgres-esp32-p4.git
+cd postgres-esp32-p4
+python3 -m unittest test_control.ClientTest
+(cd pg/full && python3 -m unittest discover -s tests)
+python3 pg/full/results.py
+git diff --exit-code -- results
+```
+
+Expect four client tests and fourteen tests for batching, recovery, and the flight queries. The last command prints nothing if the five charts match the checked-in results. These checks run on the host without contacting a board.
+
+To check the SQL independently, install the native build tools in the [prerequisites](pg/full/README.md#reproduce-the-local-build). You can skip ESP-IDF and key generation for this step. Build PostgreSQL from the pinned release, run the native benchmark, then load the flight data into a temporary database on a private Unix socket.
+
+```sh
+pg/prepare.sh
+pg/full/native.sh
+python3 pg/full/flights.py --host-only
+```
+
+The last command prints the six reference answers. Look for `[[27004, 26398, 27188805, 161819, 1899]]` under `totals`. The [flight report](results/flights.json) lists the SQL, result rows, and SHA-256 digests of both CSV files.
+
+### Run a query on a provisioned board
+
+For a new build, start with the [signed deployment procedure](pg/full/README.md#signed-board-rollout). It assumes the board already has the v3.0.0 recovery image in `ota_1` and a management key. Keep the private key outside the checkout. Never install a build made with a disposable test key.
+
+On the trusted LAN, set `P4_A_IP` and `P4_A_MAC` to the board's DHCP address and expected Ethernet MAC. The CLI uses OpenSSL and reads `~/p4-eth/private/control.key` by default. Use `--key PATH` to choose another file.
+
+```sh
+./p4.py "$P4_A_IP" status --mac "$P4_A_MAC"
+./p4.py "$P4_A_IP" sql "SELECT 6*7 AS answer,current_user,current_setting('is_superuser')" --mac "$P4_A_MAC"
+```
+
+Check that `pg.ready` is true and `pending` is false. The query should return `[[42, "p4", "off"]]` in `rows`. You can copy [p4.py](p4.py) to a recovery machine on its own.
+
+The board checks a signature on each SQL request. HTTP still exposes statements and results to anyone who can read the traffic. The client checks the reported MAC to catch addressing mistakes. It cannot authenticate the server. Run one client at a time on each board. Clients share a SQL session and a single outstanding challenge.
+
+## Where the query runs
+
+[entry.c](pg/full/entry.c) calls `PostgresSingleUserMain` once. A FreeRTOS task pinned to core 1 owns PostgreSQL's process state. The HTTP task verifies the request and wakes the worker. PostgreSQL looks up names in its catalogs, plans the query, reads its heap or indexes, and runs the transaction. [session.c](pg/full/session.c) turns the result tuples into JSON.
+
+There is no postmaster, connection pool, or PostgreSQL wire listener. `psql` cannot connect. Commands sent to `/sql` run under the unprivileged `p4` role. The [statement filter](pg/full/session.c) allows ordinary queries, table and index creation, transactions, prepared statements, and selected maintenance commands.
+
+| Interface | Request | Response buffer |
+| --- | --- | ---: |
+| `/sql` | One ASCII statement up to 1,024 bytes | 32 KiB |
+| `/batch` | 1 to 128 statements, one per line, up to 8,192 bytes total | 64 KiB |
+
+A batch stops at the first error. Earlier statements can already have committed. Send `BEGIN` and `COMMIT` explicitly for changes that must succeed together. If a statement fails inside the transaction, issue `ROLLBACK`. Check the resulting state before retrying a write after a timeout.
+
+The [build script](pg/full/build.sh) uses an RV32 emulator to create the initial catalogs and test the target code. At boot the board expands a clean database image into PSRAM. We took all P4 measurements on physical boards on 30 December 2026. Both ran firmware `3.0.0-pg16.13-wal` built with ESP-IDF v5.5.7.
 
 ## January flights out of New York
 
-We took all 27,004 January 2013 records from the US DOT data in [nycflights13](https://github.com/tidyverse/nycflights13), distributed as CSV by [Rdatasets](https://vincentarelbundock.github.io/Rdatasets/). We kept the row number, day, carrier, origin, destination, departure and arrival delays, and distance. We loaded the full month and all 16 airlines independently on each board over signed HTTP in 10.57 and 10.53 seconds respectively. This includes insert checks and status sampling. Table creation and maintenance were separate. Full-table ANALYZE ran out of heap in the first attempt. Both boards recovered without resetting. We used VACUUM for flight row estimates and ANALYZE on the small carrier table for the measured runs.
+We loaded the 27,004 January 2013 flights from [nycflights13](https://github.com/tidyverse/nycflights13) and its 16 airlines. [Rdatasets](https://vincentarelbundock.github.io/Rdatasets/) supplies the CSVs. The loader keeps the row ID, day, carrier, origin, destination, both delays, and distance.
+
+The missing values matter. United had 4,637 flights, but only 4,590 had a recorded arrival delay. Using `count(*)` as the denominator for the average delay would quietly count 47 missing observations as zero.
 
 ```sql
 SELECT a.name, count(*) AS n, count(f.arr_delay), sum(f.arr_delay)
 FROM flights f JOIN airlines a USING (carrier)
-GROUP BY a.name ORDER BY n DESC, a.name;
+GROUP BY a.name
+ORDER BY n DESC, a.name;
 ```
 
-Of 27,004 flights, **26,398** reported arrival delay. The other 606 remained SQL NULL. **1,899** arrived at least an hour late. United had the most flights (4,637). The longest reported delay was 1,272 minutes on a January 9 flight from JFK to Honolulu.
+Signed inserts took 10.57 seconds on A and 10.53 seconds on B, including status samples. Each full load added 566 file pages, or 2.21 MiB, including catalog and WAL changes. The insert timer excluded table creation and maintenance. The first attempt to run `ANALYZE` on the flight table exhausted the heap. Both workers stayed up. We used `VACUUM flights` to refresh the row estimate and ran `ANALYZE` on the airline table.
 
-| Query | A (ms) | B (ms) | Split (ms) |
+| Query | A, ms | B, ms | Split, ms |
 | --- | ---: | ---: | ---: |
-| Primary key | 15.91 | 15.61 | 14.70 |
-| All flights | 133.37 | 133.61 | 74.87 |
-| JFK to LAX | 110.78 | 110.79 | 63.68 |
-| Airline join | 348.11 | 347.87 | 183.05 |
-| Late by day and origin | 104.08 | 104.01 | 59.96 |
-| Longest delays | 190.66 | 190.32 | 103.56 |
+| Look up flight 42 by primary key | 15.91 | 15.61 | 14.70 |
+| Count flights and sum distance and delays | 133.37 | 133.61 | 74.87 |
+| Filter JFK to LAX | 110.78 | 110.79 | 63.68 |
+| Join airlines and group by name | 348.11 | 347.87 | 183.05 |
+| Rank days and origins by late arrivals | 104.08 | 104.01 | 59.96 |
+| Find the five longest arrival delays | 190.66 | 190.32 | 103.56 |
 
-Signed round-trip medians in milliseconds, five repetitions after a checked warmup. Every returned row in all 108 answers matched the same SQL on stock PostgreSQL 16.13. EXPLAIN verified a primary-key index scan. The [raw results](results/flights.json) also include board worker medians.
+Each cell gives the median of five signed round trips after one warmup. We compared every row, including warmups, with stock PostgreSQL 16.13. All 108 answers matched. `EXPLAIN` confirmed an index scan for the lookup.
 
-![Signed query time with full copies and two shards](results/flights.svg)
+![The airline join fell from 348 ms on one board to 183 ms with the data split](results/flights.svg)
 
-Each full load added 566 disk pages (2.21 MiB), including changes to WAL and the catalogs. For the split run, we loaded **13,502 flights on each board** by even and odd row ID and copied the airline dictionary to each. The Mac sent both queries concurrently and combined partial aggregates or sorted candidates. The timer includes that merge. Splitting the data cut the airline join from 348 ms to 183 ms, a 1.90× speedup against the mean of the two single-board medians. The primary-key lookup took 14.70 ms when sent to both boards. This is application-level sharding with disposable tables, separate from replication.
+For the split run, [flights.py](pg/full/flights.py) assigned even IDs to A and odd IDs to B. Each board held 13,502 flights and all 16 airlines. The Mac sent both queries concurrently and merged the results. The 183.05 ms includes that merge. The join ran 1.90 times as fast as the mean of the two single-board medians.
+
+To repeat the [hardware test](pg/full/README.md#nyc-flight-records), run `pg/full/flights.py` without `--host-only` using the configured Python environment. The loader creates and drops its own tables. The flight data stays outside the replication journal.
 
 ## How fast is the backend?
 
-Measured 30 December 2026 on two Waveshare ESP32-P4-POE-ETH rev 3.2 boards, ESP-IDF v5.5.7, firmware `3.0.0-pg16.13-wal`. Each board has two 400 MHz RV32 cores, 32 MiB PSRAM and 32 MiB flash. One core runs the backend. The tests below use 1,000 accounts, ten tellers and one branch.
+The [workloads](pg/full/bench.c) use 1,000 accounts, ten tellers, and one branch. A read picks a random account and returns its balance. A simple update changes that balance, reads it, then appends a history row. The mixed transaction also updates the teller and the branch. We adapted these operations from PostgreSQL's `pgbench` scripts. There is no official TPC score.
 
-| Worker workload | A TPS | B TPS |
+For these short tests we measured transactions per second (TPS) inside PostgreSQL. Each case ran for at least three seconds after warmup. The worker timed execution of saved plans, row checks, and commit. It excluded plan setup and the outer HTTP request.
+
+| Work per transaction | A TPS | B TPS |
 | --- | ---: | ---: |
-| Constant SELECT | 13,480.13 | 13,503.54 |
-| Indexed point read | 5,455.95 | 5,468.91 |
-| 16 reads per transaction | 487.31 | 488.38 |
+| Constant `SELECT 6*7` | 13,480.13 | 13,503.54 |
+| One indexed lookup | 5,455.95 | 5,468.91 |
+| 16 indexed lookups | 487.31 | 488.38 |
 | Simple update | 1,215.19 | 1,204.85 |
-| TPC-B-like | 698.52 | 692.66 |
+| Mixed, TPC-B-like | 698.52 | 692.66 |
 
-These short runs time PostgreSQL transactions inside the worker, including execution of saved SPI plans, checks and commit. The 16-read case returned 7,796.99 and 7,814.06 reads/s. Simple update changes one account, reads it and appends history. The five-statement mixed workload also updates a teller and the branch. They adapt PostgreSQL’s pgbench workloads for a single session and volatile storage. There is no official TPC score.
-
-The port runs code and constants from PSRAM with 256 KiB L2, places hot routines in instruction RAM and reuses parameters and execution plans. Its private synchronization assumes one PostgreSQL owner. A constant SQL query through the ordinary worker took 1.036 and 1.021 ms including JSON encoding. A four-group aggregate over 1,024 rows took 8.587 and 8.455 ms.
+The 16-lookup case delivered 7,796.99 and 7,814.06 balances per second. Each group paid for one transaction. Through the ordinary SQL worker, `SELECT 6*7` took 1.036 ms on A and 1.021 ms on B, including JSON encoding. Summing 1,024 values in four groups (`GROUP BY id % 4`) took 8.587 and 8.455 ms.
 
 ## What gets through Ethernet?
 
-![Point read throughput at nine batch sizes](results/sweep.svg)
+The [network test](pg/full/traffic.py) returns every answer to the client. For each lookup, the client chooses an ID and verifies that the value equals its square. Each board serves a persistent HTTP connection.
 
-With one client per board, going from one to 128 prepared statements per signature took the pair from **149.73 to 3,968.76 reads/s** (26.5×). We tested nine sizes for three seconds each. At 128 statements we reached the request limit. A 30-second repeat returned **119,296** checked values in 30.05 s. Each request reused its connection and the next one-use challenge. Every statement had a result.
+| Prepared reads per signature | Combined reads per second |
+| ---: | ---: |
+| 1 | 149.73 |
+| 16 | 1,655.86 |
+| 32 | 2,499.18 |
+| 64 | 3,328.47 |
+| 128 | 3,968.76 |
 
-A separate scan test returned **251,478.20 rows/s** in 1,000-row results (251.48 queries/s) for 30.04 s. This measures bulk delivery. Each point query returns one row. The sweep gives observed limits under these settings, without establishing a hardware maximum.
+![The rate rose at all nine request sizes, up to the firmware limit of 128 statements](results/sweep.svg)
+
+Sharing a signature and round trip across 128 statements raised throughput 26.5-fold. We spent three seconds at each of nine sizes. At the request limit, a longer run returned **119,296 verified answers in 30.05 seconds**, or 3,969.79 reads per second. A separate scan returned 1,000 rows per query at 251.48 queries per second for 30.04 seconds. That amounts to 251,478.20 rows per second.
 
 ## Two minutes under load
 
-| Independent workload | A TPS | B TPS | Pair TPS |
-| --- | ---: | ---: | ---: |
-| Indexed reads | 4,549.26 | 4,550.77 | 9,098.53 |
-| TPC-B-like | 604.36 | 604.51 | 1,208.72 |
+For the [sustained runs](pg/full/sustain.py), one signed command starts a loop inside PostgreSQL. The worker can run up to 1,024 read transactions or 128 mixed transactions per command. It returns a count, checksum, and timings. The host reconstructs the sequence of account IDs and checks the checksum.
 
-The signed benchmark driver runs many local transactions per request. The wall clock includes signing, transport, host checks, automatic checkpoints and periodic history cleanup. The two nodes did **1,093,632** independent reads in 120.20 s and **145,152** independent mixed transactions in 120.09 s. Each mixed run verified and truncated history 35 times and triggered 33 automatic checkpoints per board.
+| Independent workload | A transactions | B transactions | Shared elapsed time | Pair TPS |
+| --- | ---: | ---: | ---: | ---: |
+| Indexed reads | 546,816 | 546,816 | 120.20 s | 9,098.53 |
+| Mixed | 72,576 | 72,576 | 120.09 s | 1,208.72 |
 
-![Wall throughput by interval](results/mixed.svg)
+The clock includes signing, transport, host checks, and maintenance. Each board reconciled balances against history and truncated the history table 35 times during the mixed run. PostgreSQL took 33 automatic checkpoints per board.
 
-![Internal temperature samples during mixed transactions](results/thermal.svg)
+![Both boards stayed near 600 mixed transactions per second throughout the run](results/mixed.svg)
 
-Across the three two-minute runs, the highest sampled die readings were **45.2 °C on A and 48.8 °C on B**. These are internal sensor samples. Ambient temperature, power and long-term thermal equilibrium were unmeasured.
+![The die sensors started the mixed test at 42.2 °C on A and 46.8 °C on B](results/thermal.svg)
 
-## Two-phase writes
-
-| Keys per commit | Commits/s | Rows/s |
-| --- | ---: | ---: |
-| 1 | 11.40 | 11.40 |
-| 32 | 10.92 | 349.31 |
-| 256 | 6.02 | 1,540.02 |
-
-The managed path checks the full history and data on each commit. Three commits per size include signing, journal sync and readback. The following test isolates a simpler transaction. It increments a disposable table on both boards, checks each prepare, syncs a separate decision file, commits and reads all updated rows from each copy.
-
-![Two-phase update throughput at six commit sizes](results/replication.svg)
-
-The four-second sweep reached 24.09 one-row commits/s. Repeating the best row rate for **120.09 s** gave **1,029 commits of 1,024 rows** at 8.57 commits/s or **8,774.52 replicated rows/s**. Each row counts once across the pair. Reads can fail over to a verified copy. This design requires a single coordinator and both participants for writes. It provides no leader election or streaming WAL.
+Across the two-minute read, mixed, and replicated update tests, the highest samples were 45.2 °C on A and 48.8 °C on B. We measured die temperature. We did not measure ambient temperature, power draw, or the temperature after prolonged operation.
 
 ## ESP32-P4, Mac and AWS
 
-Read TPS counts indexed lookups. Mixed TPS counts TPC-B-like transactions. We measured the boards and the Mac with the same 1,000-account fixture. The AWS rows come from published pgbench runs with different datasets, storage and concurrency.
+**One P4 exceeded the read rate AWS published for `db.m5.large`.** Board A sustained 4,549.26 read TPS against the [AWS baseline of 1,969.38](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/). That puts A at 2.31 times the published rate and two independent boards at 4.62 times. On mixed transactions, both boards together came in 3.2% below the RDS figure.
+
+The P4 picked from 1,000 accounts in RAM and ran a saved plan inside PostgreSQL. AWS used 100 clients, simple queries, and [pgbench scale 1,000](https://www.postgresql.org/docs/16/pgbench.html), or 100 million accounts. AWS was measuring the cost of idle connections. We used its run without extra idle sessions. The comparison describes those runs. We have no measurement of the RDS instance running the P4 workload.
 
 | System | Clients | Configuration | Read TPS | Mixed TPS | Source |
 | --- | ---: | --- | ---: | ---: | --- |
@@ -106,48 +166,74 @@ Read TPS counts indexed lookups. Mixed TPS counts TPC-B-like transactions. We me
 | EC2 m6gd.8xlarge | 16 | 32 vCPUs | 288,867 | 34,409 | Published |
 | Aurora r4.16xlarge | 2,048 | 64 vCPUs | n/a | 41,498 | Published |
 
-**ESP32-P4** results use elapsed wall time, including signed benchmark requests, checks and maintenance. Each request runs many local transactions. The pair runs two independent databases in parallel. Its rate uses total transactions divided by the shared elapsed time. [Replicated commits](#two-phase-writes) and [individual SQL results over HTTP](#what-gets-through-ethernet) have separate measurements.
+The pair ran independent databases in parallel. We divided the combined transaction count by the interval from the first start to the last finish. The next section covers writes that must reach both boards.
 
-**Mac** results use an 18-core Apple M5 Max with 128 GiB RAM. [The native runner](pg/full/reference.py) uses stock PostgreSQL 16.13 and pgbench over a private Unix socket with prepared scripts, 32 MiB shared buffers, synchronous commit on, autovacuum off and a one-second warmup before each ten-second test. The small single-client reversal with fsync on needs more repetitions to interpret.
+The [native comparison](pg/full/reference.py) used stock PostgreSQL 16.13 on an 18-core Apple M5 Max with 128 GiB RAM. We kept the small P4 dataset. Native `pgbench` ran prepared scripts over a Unix socket with 32 MiB shared buffers, synchronous commit on, and autovacuum off. Each case had one second of warmup. With one client, mixed TPS rose slightly with `fsync` enabled. One ten-second run per setting is too little evidence to attribute that difference to `fsync`.
 
 ### Published AWS results
 
-AWS rates are rounded to whole TPS. We ran no cloud instances. Differences in scale, durability and timing prevent a direct hardware ranking. “n/a” marks a measurement unavailable in this comparison.
+We ran no cloud instances. The table rounds published rates to whole TPS. An `n/a` means we have no result for that case.
 
-[AWS tested RDS](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/) with 8 GB of memory, 3,000 provisioned IOPS, 100 clients, scale 1,000 and simple queries for 600 seconds. We use the baseline without extra idle sessions.
+- [AWS measured RDS for PostgreSQL](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/) with 8 GB of memory and an io1 volume provisioned for 3,000 IOPS. The test ran for 600 seconds.
+- [Percona tested PostgreSQL 13.1 on EC2](https://www.percona.com/blog/postgresql-on-arm-based-aws-ec2-instances-is-it-any-good/) for 600 seconds with 128 GiB RAM and 32 GB shared buffers. The dataset fit in memory. The [Intel Xeon and Graviton2 instances](https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html) used two local NVMe drives in RAID 0 and a single NVMe drive, respectively.
+- [AWS tested Aurora PostgreSQL](https://d1.awsstatic.com/product-marketing/Aurora/RDS_Aurora_PostgreSQL_Performance_Assessment_Benchmarking_V1-0.pdf) on a [488 GiB Intel Xeon R4](https://aws.amazon.com/ec2/instance-types/memory-optimized/) for an hour at scale 10,000 with prepared statements. The RDS and Aurora figures exclude connection setup.
 
-[Percona tested PostgreSQL 13.1](https://www.percona.com/blog/postgresql-on-arm-based-aws-ec2-instances-is-it-any-good/) on [Intel Xeon and Graviton2](https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html) with 128 GiB RAM, 32 GB shared buffers, 16 clients and 600-second runs. The data fit in memory. The Intel host used two local NVMe drives in RAID 0 and the Arm host used one.
+## Two-phase writes
 
-[AWS tested Aurora](https://d1.awsstatic.com/product-marketing/Aurora/RDS_Aurora_PostgreSQL_Performance_Assessment_Benchmarking_V1-0.pdf) on a [488 GiB Intel Xeon R4](https://aws.amazon.com/ec2/instance-types/memory-optimized/) with 2,048 clients, prepared statements, scale 10,000 and a one-hour run. AWS figures exclude connection setup.
+Use [cluster.py](pg/full/cluster.py) when a change must reach both boards. The coordinator stores its decisions in `.pg/full/cluster.json` on the Mac. **Back up that file outside the build tree.** Git ignores the entire `.pg` directory.
+
+On a new, configured pair with an empty journal, create the [example tables](pg/full/example.json) once. Skip `apply` if the tables already exist.
+
+```sh
+python3 pg/full/cluster.py apply pg/full/example.json
+python3 pg/full/cluster.py read p4_demo
+```
+
+The example contains three samples for A totaling 60 and three for B totaling 120. A read checks a replica against the journal and tries its peer if the first replica is stale or unavailable. A write requires both.
+
+1. Each board applies the change and a sequence marker in one transaction. PostgreSQL runs `PREPARE TRANSACTION` on each.
+2. After both prepares succeed, the Mac syncs a new journal file, replaces the old file, and syncs the directory. The journal entry is the decision to commit.
+3. The coordinator sends `COMMIT PREPARED` to both boards and checks the history and data on each before reporting success.
+
+If a response goes missing, the change may have committed. Stop competing clients and run `python3 pg/full/cluster.py recover` with the current journal. Recovery rolls back undecided transactions, completes recorded commits, and replays missing entries after a reset. Run `read` before you retry. A direct SQL read can see the gap between commits.
+
+The coordinator compacts the journal before a write would take it past 400 entries. The previous journal remains in `.pg/full/cluster.previous.json` until the next compaction. We compacted 43 entries into three and verified replay. The key-value API still limits a change to 256 keys and the table to 320 live keys. See [coordinator limits and recovery](pg/full/README.md#two-node-operation).
+
+| Managed keys per commit | Commits per second | Replicated rows per second |
+| ---: | ---: | ---: |
+| 1 | 11.40 | 11.40 |
+| 32 | 10.92 | 349.31 |
+| 256 | 6.02 | 1,540.02 |
+
+[replicated.py](pg/full/replicated.py) made three commits per size, including journal sync and full verification. To measure a cheaper operation, [stream.py](pg/full/stream.py) incremented every row in a disposable table. It synced a separate decision file and read back both copies on every commit.
+
+![Replicated rows per second for six sizes of the disposable update](results/replication.svg)
+
+One-row updates reached 24.09 commits per second in the four-second trial. At 1,024 rows per commit, the longer run finished 1,029 commits in 120.09 seconds. That is **8.57 commits per second** and **8,774.52 replicated rows per second**. Each changed row counts once across the pair.
 
 ## Memory and recovery
 
-The signed OTA app uses **7,880,816 bytes** with 507,792 bytes left in an 8 MiB slot. The PSRAM disk has 4,096 × 4 KiB pages and occupies 17,055,752 bytes with metadata. PostgreSQL uses 256 KiB shared buffers, 64 KiB WAL buffers, 64 KiB work memory and a 224 KiB worker stack.
+The tested boards have two 400 MHz RV32 cores, revision 3.2 silicon, 32 MiB of PSRAM, and 32 MiB of flash. The app occupies 7,880,816 bytes of an 8 MiB slot, leaving 507,792 bytes. The port runs code from PSRAM with 256 KiB of L2 cache and keeps frequently executed routines in instruction RAM. Its synchronization assumes one worker owns PostgreSQL.
 
-| Deployment check | A | B |
+| Deployment diagnostic | A | B |
 | --- | ---: | ---: |
-| Backend boot, µs | 599,116 | 599,062 |
-| Internal heap low, B | 65,128 | 65,148 |
-| PSRAM heap low, B | 3,890,548 | 3,890,548 |
-| Worker stack low, B | 184,408 | 184,408 |
+| Backend startup, µs | 599,116 | 599,062 |
+| Minimum free internal heap, bytes | 65,128 | 65,148 |
+| Minimum free PSRAM heap, bytes | 3,890,548 | 3,890,548 |
+| Minimum unused worker stack, bytes | 184,408 | 184,408 |
 
-Free-space lows come from deployment diagnostics after the 57 SQL cases per board. We also tested signed management, batch boundaries, an oversized RETURNING, reboots, read failover and replay. These are physical measurements. The build uses RV32 emulation to initialize the target catalogs and test the linked backend before deployment. Emulator time is excluded.
+These minima cover the 57 SQL cases on each board during deployment. The worker has a 224 KiB stack. [postgresql.conf](pg/full/postgresql.conf) sets shared buffers to 256 KiB, WAL buffers to 64 KiB, and `work_mem` to 64 KiB. The [RAM disk](pg/full/os/ram.c) holds 4,096 pages of 4 KiB each. Its allocation including metadata is 17,055,752 bytes.
 
-- The idle worker checkpoints after 1 MiB of WAL or sooner under disk pressure. Only pg_wal can consume the last 512 pages. A 16,000-row overfill inside BEGIN raised a space error on each P4. ROLLBACK followed by SELECT 42 succeeded on the same boot. Other resource limits can still interrupt a session.
-- Each board replayed 400 transactions of 256 upserts (102,400 changes) without manual checkpoints. A took 28.43 s and B took 28.31 s, with 14 automatic checkpoints apiece. The managed journal compacts at the 400-entry limit. We tested compaction from 43 entries to three followed by replay.
-- The app and CLI protect the v3.0.0 recovery image in `ota_1`. Signed OTA targets `ota_0`. DHCP and a local SQL self-test gate boot acceptance. The clock has no SNTP, so SQL timestamps normally start near 1970 after boot.
-- Only trusted operators should have the management key. The signed HTTP interface has no TLS or authenticated server identity. Use a trusted LAN and one client per board. A batch accepts 1–128 ASCII statements, each up to 1,024 bytes, with an 8,192-byte total limit. Statements may commit separately.
+The worker checks for a checkpoint between transactions after 1 MiB of new WAL. At 2,304 occupied pages it lowers that threshold to 256 KiB. A long transaction can prevent a checkpoint, so only `pg_wal` can allocate the last 512 pages. That leaves space for two 1 MiB WAL segments.
 
-## Reproduce
+On both boards, a 16,000-row insert inside `BEGIN` returned a space error. We rolled back, ran `SELECT 42`, and confirmed that the new table was gone without rebooting. In a separate [replay test](pg/full/replay_test.py), each board applied 400 transactions of 256 upserts with 14 automatic checkpoints. A took 28.43 seconds and B took 28.31 seconds. The reserve only protects space for WAL. The flight test ran out of heap with room to spare on disk.
 
-```sh
-git clone https://github.com/DWS-LLC/postgres-esp32-p4.git
-cd postgres-esp32-p4
-python3 -m unittest test_control.ClientTest
-(cd pg/full && python3 -m unittest discover -s tests)
-python3 pg/full/results.py
-```
+The firmware and CLI protect the v3.0.0 image in `ota_1`. The signed update goes to `ota_0`. Verify the first board's identity, SQL self-test, DHCP lease, and reboot before updating the second. SQL timestamps usually start near 1970 because the firmware has no SNTP client. Supply timestamps with your data if they matter.
 
-The commands above run host tests and regenerate charts offline. Follow the [build and test guide](pg/full/README.md) for toolchains, keys, the local RV32 checks, signed deployment, the flight dataset and measurements. No signing keys, provisioned device inventory, journals or firmware binaries ship here. Keep the live coordinator journal backed up outside the build tree. Protect the v3 spare and verify one board at a time.
+## Source and test records
 
-Earlier milestones include the [embedded subset](pg/README.md), [standalone baseline](pg/full/RESULTS.md), [first tuning pass](pg/full/PERFORMANCE.md) and [32-statement tests](pg/full/BATCH.md). See [PostgreSQL copyright and license](pg/COPYRIGHT). The build downloads the pinned 16.13 upstream release. Dataset attribution and hashes appear in [the loader](pg/full/flights.py) and [flight report](results/flights.json).
+The [measurement file](results/measurements.json) includes the image digest, transaction counts, and interval samples. The [test guide](pg/full/README.md#performance-runs) lists the commands that produced them. The signing key, device inventory, and live journal stay with the operator.
+
+The [first port](pg/README.md) used selected PostgreSQL subsystems and a custom binder. The [standalone baseline](pg/full/RESULTS.md), [first tuning pass](pg/full/PERFORMANCE.md), and [32-statement tests](pg/full/BATCH.md) document earlier firmware revisions.
+
+The build downloads [PostgreSQL 16.13](https://ftp.postgresql.org/pub/source/v16.13/) and checks the archive digest. PostgreSQL portions are copyright 1996–2026, PostgreSQL Global Development Group, and 1994, The Regents of the University of California. See the [PostgreSQL license](pg/COPYRIGHT).
