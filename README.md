@@ -2,7 +2,7 @@
 
 **3,969.79 signed point reads/s** across two 400 MHz microcontrollers over Ethernet. Each board also ran a join over **27,004 NYC flights** and 16 airlines. Both boards and a split run returned the same answers as native PostgreSQL.
 
-[Research page](https://research.dws.rip/p4) · [Build and deployment guide](pg/full/README.md) · [Measurements](results/measurements.json) · [Flight SQL and results](results/flights.json)
+[Research page](https://research.dws.rip/p4) · [ESP32-P4, Mac and AWS](#esp32-p4-mac-and-aws) · [Build and deployment guide](pg/full/README.md) · [Measurements](results/measurements.json) · [Flight SQL and results](results/flights.json)
 
 Each P4 runs PostgreSQL 16.13 in a single FreeRTOS task. The upstream backend parses SQL, reads its catalogs, chooses plans and executes them against its own heap, indexes, buffers and WAL. A separate HTTP task checks signatures and returns JSON. There is one shared session per board and no pgwire listener.
 
@@ -88,27 +88,31 @@ The managed path checks the full history and data on each commit. Three commits 
 
 The four-second sweep reached 24.09 one-row commits/s. Repeating the best row rate for **120.09 s** gave **1,029 commits of 1,024 rows** at 8.57 commits/s or **8,774.52 replicated rows/s**. Each row counts once across the pair. Reads can fail over to a verified copy. This design requires a single coordinator and both participants for writes. It provides no leader election or streaming WAL.
 
-## Native comparison on the same small fixture
+## ESP32-P4, Mac and AWS
 
-| Clients | fsync | Reads/s | Mixed TPS |
-| --- | ---: | ---: | ---: |
-| 1 | off | 96,088.08 | 12,117.80 |
-| 8 | off | 234,797.72 | 23,964.48 |
-| 1 | on | n/a | 12,528.63 |
-| 8 | on | n/a | 14,392.95 |
+Read TPS counts indexed lookups. Mixed TPS counts TPC-B-like transactions. We measured the boards and the Mac with the same 1,000-account fixture. The AWS rows come from published pgbench runs with different datasets, storage and concurrency.
 
-Measured on an 18-core Apple M5 Max with 128 GiB RAM. [The native runner](pg/full/reference.py) uses stock PostgreSQL 16.13 and pgbench over a private Unix socket with prepared scripts, 32 MiB shared buffers, synchronous commit on, autovacuum off and a one-second warmup followed by ten seconds per case. The small single-client reversal with fsync on needs more repetitions to interpret. The Mac uses a multi-process server, a different transport and a different commit path.
+| System | Clients | Configuration | Read TPS | Mixed TPS | Source |
+| --- | ---: | --- | ---: | ---: | --- |
+| ESP32-P4 A | 1 | PSRAM | 4,549.26 | 604.36 | Measured · 120 s |
+| ESP32-P4 B | 1 | PSRAM | 4,550.77 | 604.51 | Measured · 120 s |
+| ESP32-P4 pair | 1 per board | Independent, PSRAM | 9,098.53 | 1,208.72 | Measured · 120 s |
+| Mac M5 Max | 1 | fsync off | 96,088.08 | 12,117.80 | Measured · 10 s |
+| Mac M5 Max | 8 | fsync off | 234,797.72 | 23,964.48 | Measured · 10 s |
+| Mac M5 Max | 1 | fsync on | n/a | 12,528.63 | Measured · 10 s |
+| Mac M5 Max | 8 | fsync on | n/a | 14,392.95 | Measured · 10 s |
+| RDS db.m5.large | 100 | 2 vCPUs | 1,969 | 1,249 | Published |
+| EC2 m5d.8xlarge | 16 | 32 vCPUs | 221,436 | 28,878 | Published |
+| EC2 m6gd.8xlarge | 16 | 32 vCPUs | 288,867 | 34,409 | Published |
+| Aurora r4.16xlarge | 2,048 | 64 vCPUs | n/a | 41,498 | Published |
 
-## Published AWS results
+**ESP32-P4** results use elapsed wall time, including signed benchmark requests, checks and maintenance. Each request runs many local transactions. The pair runs two independent databases in parallel. Its rate uses total transactions divided by the shared elapsed time. [Replicated commits](#two-phase-writes) and [individual SQL results over HTTP](#what-gets-through-ethernet) have separate measurements.
 
-| Service and size | vCPUs | Read TPS | Mixed TPS |
-| --- | ---: | ---: | ---: |
-| RDS db.m5.large | 2 | 1,969 | 1,249 |
-| EC2 m5d.8xlarge | 32 | 221,436 | 28,878 |
-| EC2 m6gd.8xlarge | 32 | 288,867 | 34,409 |
-| Aurora r4.16xlarge | 64 | n/a | 41,498 |
+**Mac** results use an 18-core Apple M5 Max with 128 GiB RAM. [The native runner](pg/full/reference.py) uses stock PostgreSQL 16.13 and pgbench over a private Unix socket with prepared scripts, 32 MiB shared buffers, synchronous commit on, autovacuum off and a one-second warmup before each ten-second test. The small single-client reversal with fsync on needs more repetitions to interpret.
 
-These are published pgbench measurements rounded to whole TPS. We did not run new AWS instances. Different database sizes, persistence, software versions, clients and timing boundaries prevent a hardware ranking against the P4. “n/a” means that we have no corresponding measurement in this comparison.
+### Published AWS results
+
+AWS rates are rounded to whole TPS. We ran no cloud instances. Differences in scale, durability and timing prevent a direct hardware ranking. “n/a” marks a measurement unavailable in this comparison.
 
 [AWS tested RDS](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/) with 8 GB of memory, 3,000 provisioned IOPS, 100 clients, scale 1,000 and simple queries for 600 seconds. We use the baseline without extra idle sessions.
 
