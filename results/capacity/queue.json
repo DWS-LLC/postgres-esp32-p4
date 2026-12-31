@@ -1,0 +1,79 @@
+{
+  "version": "3.0.0-pg16.13-bound",
+  "test": "queue",
+  "target_seconds": 5,
+  "results": [
+    {
+      "tasks_per_board": 1,
+      "verified": 746,
+      "seconds": 5.002046708017588,
+      "reads_s": 149.13895122255963,
+      "p50_ms": 13.358208001591265,
+      "p95_ms": 13.80087505094707,
+      "min_reads_per_task": 373
+    },
+    {
+      "tasks_per_board": 8,
+      "verified": 4896,
+      "seconds": 5.0117791660595685,
+      "reads_s": 976.8985898573424,
+      "p50_ms": 16.339375055395067,
+      "p95_ms": 16.7902500834316,
+      "min_reads_per_task": 306
+    },
+    {
+      "tasks_per_board": 32,
+      "verified": 12224,
+      "seconds": 5.02081066602841,
+      "reads_s": 2434.6665933271483,
+      "p50_ms": 26.220729458145797,
+      "p95_ms": 26.73466713167727,
+      "min_reads_per_task": 191
+    },
+    {
+      "tasks_per_board": 64,
+      "verified": 16192,
+      "seconds": 5.023976707831025,
+      "reads_s": 3222.9448784587394,
+      "p50_ms": 39.51154195237905,
+      "p95_ms": 39.95395894162357,
+      "min_reads_per_task": 126
+    },
+    {
+      "tasks_per_board": 128,
+      "verified": 19584,
+      "seconds": 5.055031291907653,
+      "reads_s": 3874.159994093616,
+      "p50_ms": 65.65266684629023,
+      "p95_ms": 66.37887516990304,
+      "min_reads_per_task": 76
+    },
+    {
+      "tasks_per_board": 256,
+      "verified": 19959,
+      "seconds": 5.12872837507166,
+      "reads_s": 3891.607927027551,
+      "p50_ms": 131.38770801015198,
+      "p95_ms": 132.8274158295244,
+      "min_reads_per_task": 38
+    },
+    {
+      "tasks_per_board": 512,
+      "verified": 20480,
+      "seconds": 5.237556374864653,
+      "reads_s": 3910.220441403695,
+      "p50_ms": 261.10027043614537,
+      "p95_ms": 263.80133302882314,
+      "min_reads_per_task": 20
+    },
+    {
+      "tasks_per_board": 1024,
+      "verified": 21376,
+      "seconds": 5.522481166990474,
+      "reads_s": 3870.7239289055005,
+      "p50_ms": 526.337500079535,
+      "p95_ms": 528.5399581771344,
+      "min_reads_per_task": 10
+    }
+  ]
+}

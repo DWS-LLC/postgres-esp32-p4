@@ -119,6 +119,7 @@ class RecoveryTests(unittest.TestCase):
         for name, val in [
             ("PG_CLIENT_TIMEOUT_MS", L.CLIENT_TIMEOUT_MS),
             ("PG_SQL_MAX", L.SQL_BYTES),
+            ("PG_REPLY_MAX", L.SQL_REPLY_BYTES),
             ("BATCH_MAX", L.BATCH_BYTES),
             ("BATCH_COUNT", L.BATCH_COUNT),
             ("BATCH_REPLY", L.BATCH_REPLY),

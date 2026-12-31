@@ -6,25 +6,20 @@ import secrets
 import time
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
+from contextlib import contextmanager
 
 from client import Client
 from p4limits import BATCH_COUNT
 from verify import BOARDS, hardware_lock, cleanup_all, OUT, live, require
 
 
-def run(long=False, sweep=False):
-    workloads = [("separate", 1, 1), ("batch", 32, 1), ("set", 32, 32)]
-    if long:
-        workloads = [("batch", BATCH_COUNT, 1), ("scan", 6, 1000)]
-    if sweep:
-        workloads = [(f"points-{n}", n, 1) for n in [1, 2, 4, 8, 16, 32, 64, 96, BATCH_COUNT]]
-    seconds = 30 if long else 3
+@contextmanager
+def fixture():
     clients = {name: Client(name, keep=True) for name in BOARDS}
     boot = {name: live(name)["boot_id"] for name in BOARDS}
     created = []
     prepared = set()
     table = "traffic_" + secrets.token_hex(4)
-    results = []
     try:
         for name, client in clients.items():
             client.query(f"CREATE TABLE {table}(id int PRIMARY KEY,v int NOT NULL)")
@@ -38,6 +33,36 @@ def run(long=False, sweep=False):
             )
             prepared.add(name)
             require(client.query(f"EXECUTE {table}(73)")["rows"] == [[5329]], "warmup")
+        yield clients, table
+    finally:
+
+        def cleanup(name):
+            client = clients[name]
+            try:
+                client.close()
+                if name in created:
+                    require(live(name)["boot_id"] == boot[name], "reset")
+                    client.query(f"DROP TABLE {table}")
+                    if name in prepared:
+                        client.query(f"DEALLOCATE {table}")
+            finally:
+                client.close()
+
+        cleanup_all(clients, cleanup)
+    for n in BOARDS:
+        require(live(n)["boot_id"] == boot[n], "reset")
+
+
+def run(long=False, sweep=False, *, seconds=None, save=True):
+    workloads = [("separate", 1, 1), ("batch", 32, 1), ("set", 32, 32)]
+    if long:
+        workloads = [("batch", BATCH_COUNT, 1), ("scan", 6, 1000)]
+    if sweep:
+        workloads = [(f"points-{n}", n, 1) for n in [1, 2, 4, 8, 16, 32, 64, 96, BATCH_COUNT]]
+    if seconds is None:
+        seconds = 30 if long else 3
+    results = []
+    with fixture() as (clients, table):
         with ThreadPoolExecutor(max_workers=2) as workers:
             for label, width, per_query in workloads:
                 gate = Barrier(2, timeout=10)
@@ -107,26 +132,11 @@ def run(long=False, sweep=False):
                     "verified rows/s",
                     flush=True,
                 )
-    finally:
-
-        def cleanup(name):
-            client = clients[name]
-            try:
-                client.close()
-                if name in created:
-                    require(live(name)["boot_id"] == boot[name], "reset")
-                    client.query(f"DROP TABLE {table}")
-                    if name in prepared:
-                        client.query(f"DEALLOCATE {table}")
-            finally:
-                client.close()
-
-        cleanup_all(clients, cleanup)
-    for n in BOARDS:
-        require(live(n)["boot_id"] == boot[n], "reset")
     path = OUT / ("sweep.json" if sweep else "traffic-long.json" if long else "traffic.json")
-    path.write_text(json.dumps(results, indent=2))
+    if save:
+        path.write_text(json.dumps(results, indent=2))
     print("PASS verified signed SQL streams")
+    return results
 
 
 if __name__ == "__main__":

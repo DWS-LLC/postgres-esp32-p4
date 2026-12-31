@@ -162,9 +162,36 @@ def flight_chart(data):
     return "\n".join(elements + ["</g></svg>"]) + "\n"
 
 
+def queue_chart(rows):
+    pieces = [
+        '<svg xmlns="http://www.w3.org/2000/svg" width="920" height="478" viewBox="0 0 920 478" role="img">',
+        '<title>Throughput and wait time for two ESP32-P4 queues</title>',
+        '<desc>Each reader submits one indexed lookup and waits for the result. Both boards return up to 128 answers per signed request.</desc>',
+        '<rect width="920" height="478" rx="15" fill="#f7f9fd"/>',
+        '<g font-family="Helvetica,Arial,sans-serif" font-size="18" fill="#142338">',
+        '<text x="36" y="48" font-size="28" font-weight="bold">Longer queues, little extra throughput</text>',
+        '<text x="36" y="85">Host readers</text><text x="36" y="107">per board</text>',
+        '<text x="175" y="97" fill="#125aca" font-weight="bold">Verified reads/s · both boards</text>',
+        '<text x="556" y="97" fill="#a63e1b" font-weight="bold">95th percentile latency · ms</text>',
+    ]
+    for i, row in enumerate(rows):
+        y = 140 + i * 39
+        pieces.append(f'<text x="123" y="{y}" text-anchor="end">{row["tasks_per_board"]:,}</text>')
+        for key, x, color in [("reads_s", 175, "#125aca"), ("p95_ms", 556, "#a63e1b")]:
+            value = row[key]
+            width = 246 * value / max(r[key] for r in rows)
+            pieces.append(f'<rect x="{x}" y="{y-16}" width="{width:.1f}" height="19" rx="3" fill="{color}"/>')
+            label = f"{value:,.0f}" if key == "reads_s" else f"{value:.1f}"
+            pieces.append(f'<text x="{x+315}" y="{y}" text-anchor="end">{label}</text>')
+    pieces.append('<text x="36" y="454" font-size="17">One connection per board. Each reader waits for its answer before requesting another.</text>')
+    return "\n".join(pieces + ["</g></svg>"]) + "\n"
+
+
 def render(data):
     flights = json.loads((PUBLIC / "flights.json").read_text())
     (PUBLIC / "flights.svg").write_text(flight_chart(flights))
+    queue = json.loads((PUBLIC / "capacity/queue.json").read_text())
+    (PUBLIC / "queue.svg").write_text(queue_chart(queue["results"]))
     sweep = data["sweep"]
 
     def draw(name, *args):

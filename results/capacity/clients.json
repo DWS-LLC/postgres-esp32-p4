@@ -1,0 +1,187 @@
+{
+  "version": "3.0.0-pg16.13-bound",
+  "test": "clients",
+  "target_seconds": 5,
+  "results": {
+    "sockets": {
+      "A": {
+        "open": 7,
+        "evicted_position": 1
+      },
+      "B": {
+        "open": 7,
+        "evicted_position": 1
+      }
+    },
+    "runs": [
+      {
+        "mode": "serialized",
+        "clients_per_board": 1,
+        "nodes": {
+          "A": {
+            "verified": 386,
+            "rejected": 0,
+            "seconds": 5.011738749919459,
+            "p95_ms": 13.209959026426077
+          },
+          "B": {
+            "verified": 386,
+            "rejected": 0,
+            "seconds": 5.004062458872795,
+            "p95_ms": 13.189750025048852
+          }
+        },
+        "seconds": 5.011738749919459,
+        "verified_s": 154.03835645112315,
+        "rejected": 0
+      },
+      {
+        "mode": "serialized",
+        "clients_per_board": 2,
+        "nodes": {
+          "A": {
+            "verified": 384,
+            "rejected": 0,
+            "seconds": 5.005341375013813,
+            "p95_ms": 13.281832914799452
+          },
+          "B": {
+            "verified": 384,
+            "rejected": 0,
+            "seconds": 5.0019031669944525,
+            "p95_ms": 13.266917085275054
+          }
+        },
+        "seconds": 5.005341375013813,
+        "verified_s": 153.43608806260104,
+        "rejected": 0
+      },
+      {
+        "mode": "serialized",
+        "clients_per_board": 4,
+        "nodes": {
+          "A": {
+            "verified": 383,
+            "rejected": 0,
+            "seconds": 5.011148374993354,
+            "p95_ms": 13.488041004166007
+          },
+          "B": {
+            "verified": 382,
+            "rejected": 0,
+            "seconds": 5.001006374834105,
+            "p95_ms": 13.628083979710937
+          }
+        },
+        "seconds": 5.011334792012349,
+        "verified_s": 152.65393986834533,
+        "rejected": 0
+      },
+      {
+        "mode": "serialized",
+        "clients_per_board": 7,
+        "nodes": {
+          "A": {
+            "verified": 384,
+            "rejected": 0,
+            "seconds": 5.000157916918397,
+            "p95_ms": 13.23779090307653
+          },
+          "B": {
+            "verified": 384,
+            "rejected": 0,
+            "seconds": 5.0053406248334795,
+            "p95_ms": 13.294041156768799
+          }
+        },
+        "seconds": 5.0053406248334795,
+        "verified_s": 153.43611105898518,
+        "rejected": 0
+      },
+      {
+        "mode": "independent",
+        "clients_per_board": 1,
+        "nodes": {
+          "A": {
+            "verified": 350,
+            "rejected": 0,
+            "seconds": 5.01117549999617,
+            "p95_ms": 16.12525014206767
+          },
+          "B": {
+            "verified": 349,
+            "rejected": 0,
+            "seconds": 5.009517583064735,
+            "p95_ms": 16.08458301052451
+          }
+        },
+        "seconds": 5.011220792075619,
+        "verified_s": 139.4869691443945,
+        "rejected": 0
+      },
+      {
+        "mode": "independent",
+        "clients_per_board": 2,
+        "nodes": {
+          "A": {
+            "verified": 224,
+            "rejected": 131,
+            "seconds": 5.022729082964361,
+            "p95_ms": 31.83804196305573
+          },
+          "B": {
+            "verified": 224,
+            "rejected": 132,
+            "seconds": 5.027477500028908,
+            "p95_ms": 32.06645813770592
+          }
+        },
+        "seconds": 5.027477500028908,
+        "verified_s": 89.11029437673743,
+        "rejected": 263
+      },
+      {
+        "mode": "independent",
+        "clients_per_board": 4,
+        "nodes": {
+          "A": {
+            "verified": 152,
+            "rejected": 216,
+            "seconds": 5.046922999899834,
+            "p95_ms": 72.18070793896914
+          },
+          "B": {
+            "verified": 152,
+            "rejected": 215,
+            "seconds": 5.043960083043203,
+            "p95_ms": 71.31287502124906
+          }
+        },
+        "seconds": 5.0476455830503255,
+        "verified_s": 60.22609848457125,
+        "rejected": 431
+      },
+      {
+        "mode": "independent",
+        "clients_per_board": 7,
+        "nodes": {
+          "A": {
+            "verified": 127,
+            "rejected": 246,
+            "seconds": 5.094007540959865,
+            "p95_ms": 129.57912497222424
+          },
+          "B": {
+            "verified": 125,
+            "rejected": 247,
+            "seconds": 5.081629750085995,
+            "p95_ms": 137.45891605503857
+          }
+        },
+        "seconds": 5.094052749918774,
+        "verified_s": 49.46945239309079,
+        "rejected": 493
+      }
+    ]
+  }
+}

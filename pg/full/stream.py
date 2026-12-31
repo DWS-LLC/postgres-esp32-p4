@@ -39,14 +39,21 @@ def cleanup(created, boot, gid, decision, table):
             errors.append(exc)
     if errors:
         raise ExceptionGroup("stream cleanup failed", errors)
+    # Until every participant is resolved the file is the only durable decision.
+    decision.unlink(missing_ok=True)
 
 
-def run(seconds, sizes):
+def run(seconds, sizes, *, save=True):
     boot = {n: c.live(n)["boot_id"] for n in c.BOARDS}
     journal = c.load()
     for n in c.BOARDS:
         c.check(n, journal)
         c.require(not c.sql(n, "SELECT gid FROM pg_prepared_xacts"), "outstanding transaction")
+    transport = {}
+    for n in c.BOARDS:
+        client = c.clients[n]
+        transport[n] = ("fast" if client.keep else "reconnect") if client else "openssl"
+    print("client", transport, flush=True)
     results = []
     with ThreadPoolExecutor(max_workers=2) as pool:
 
@@ -66,6 +73,7 @@ def run(seconds, sizes):
             table = "stream_" + secrets.token_hex(6)
             read = f"SELECT i,v FROM {table} ORDER BY i"
             decision = c.JOURNAL.parent / (table + ".json")
+            c.require(not decision.exists(), "existing stream decision")
             created = []
             gid = None
             try:
@@ -158,6 +166,7 @@ def run(seconds, sizes):
                 c.require(json.loads(decision.read_text())["value"] == tx, "decision mismatch")
                 result = {
                     "rows": size,
+                    "client": transport,
                     "tx": tx,
                     "seconds": elapsed,
                     "tps": tx / elapsed,
@@ -175,13 +184,15 @@ def run(seconds, sizes):
                     "rows/s",
                     flush=True,
                 )
-                (c.OUT / f"stream-{seconds}.json").write_text(json.dumps(results, indent=2))
+                if save:
+                    (c.OUT / f"stream-{seconds}.json").write_text(json.dumps(results, indent=2))
             finally:
                 cleanup(created, boot, gid, decision, table)
     for n in c.BOARDS:
         c.require(not c.sql(n, "SELECT gid FROM pg_prepared_xacts"), "pending prepared work")
         c.check(n, journal)
     print("PASS synchronized stream", flush=True)
+    return results
 
 
 if __name__ == "__main__":

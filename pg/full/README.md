@@ -4,7 +4,7 @@ The standalone image calls PostgreSQL's `PostgresSingleUserMain` once in a FreeR
 
 ## Reproduce the local build
 
-This tree builds `3.0.0-pg16.13-bound`. The published performance runs used `3.0.0-pg16.13-wal`. Use Bash, ESP-IDF v5.5.7 with its ESP32-P4 compiler and Python environment, Python 3.11+, uv, GNU make, a native C toolchain, bison, flex, curl, shasum and OpenSSL. We used macOS on Apple silicon. Configure ESP-IDF for this shell or set `P4_IDF_ENV` to its export script. The lab default is `~/p4-eth/env.sh`.
+This tree builds `3.0.0-pg16.13-bound`. The original performance runs used `3.0.0-pg16.13-wal`. The client, capacity and ten-minute pgbench tests below used `-bound`. Use Bash, ESP-IDF v5.5.7 with its ESP32-P4 compiler and Python environment, Python 3.11+, uv, GNU make, a native C toolchain, bison, flex, curl, shasum and OpenSSL. We used macOS on Apple silicon. Configure ESP-IDF for this shell or set `P4_IDF_ENV` to its export script. The lab default is `~/p4-eth/env.sh`.
 
 The firmware needs a public ECDSA P-256 control key at `main/control.pem`. For a build-only test, generate an ephemeral keypair and retain only the public half. Run this from a clean clone. **Do not deploy a throwaway key**. A device running such an image could no longer accept your signed recovery commands.
 
@@ -184,16 +184,53 @@ For the full runs, use the same Python environment with cryptography installed. 
 "$P4PY" pg/full/sustain.py tpcb-like
 "$P4PY" pg/full/sustain.py select-only
 "$P4PY" pg/full/stream.py --seconds 4 --sizes 1 32 128 256 512 1024
-# Repeat the best observed row throughput for two minutes
+# Repeat the largest transaction from the original sweep for two minutes
 "$P4PY" pg/full/stream.py --seconds 120 --sizes 1024
 pg/full/native.sh
 "$P4PY" pg/full/flights.py
 python3 pg/full/results.py --collect
 ```
 
-`stream.py` uses a disposable relation on each board. Each update checks the prior generation, increments every row and prepares on both boards. The Mac flushes a separate decision file before commit, then reads every result back from both copies. There is no application write to the managed tables. Each participating node gets an independent cleanup attempt. An unreachable node may need a later check for the named stream GID. Hold the matching decision file until both finish. The ordinary coordinator deliberately restricts recovery to its own p4c_ GIDs.
+`stream.py` uses a disposable relation on each board. Each update checks the prior generation, increments every row and prepares on both boards. The Mac flushes a separate decision file before commit, then reads every result back from both copies. There is no application write to the managed tables. Each participating node gets an independent cleanup attempt. An unreachable node may need a later check for the named stream GID. The client deletes its decision file only after both participants finish cleanup. If either fails, keep the file until both participants have been checked and any prepared transaction resolved. The ordinary coordinator deliberately restricts recovery to its own p4c_ GIDs.
 
 The native reference builds stock PostgreSQL from the same verified tarball. It uses disposable data and a private Unix socket. Use `python3 pg/full/results.py` without flags to regenerate the charts from the published measurements. The collect flag replaces those measurements using local test output.
+
+### Connection and throughput tests
+
+We used the IDF Python environment with `cryptography` on both `-bound` boards. Run each command from the root, one at a time. These tools acquire the same exclusive lock as the coordinator. They check the boot IDs, guard memory, reconcile the managed data, and use disposable tables.
+
+```sh
+P4PY="$HOME/.espressif/python_env/idf5.5_py3.12_env/bin/python"
+"$P4PY" pg/full/capacity.py stream --seconds 5 --rounds 3
+"$P4PY" pg/full/capacity.py clients --seconds 5
+"$P4PY" pg/full/capacity.py queue --seconds 5
+"$P4PY" pg/full/capacity.py throughput --seconds 8
+"$P4PY" pg/full/capacity.py replication --seconds 6
+```
+
+Compare `.pg/full/capacity-TEST.json` with the corresponding file under [results/capacity](../../results/capacity). The rates count completed work. The last request may finish after the nominal duration. For simultaneous streams, the denominator runs from the first start to the last completion.
+
+- `stream` rotates the order of three modes over three rounds. Each increments 32 rows on both boards, syncs the decision and compares every returned row. `fast` signs in process, keeps the connection and uses the returned challenge. `reconnect` signs in process but opens fresh connections and fetches each challenge. `openssl` uses the same reconnect path and launches the OpenSSL CLI per signature. Pool the counts and durations for each mode. The reconnect difference includes the extra challenge request.
+- `clients` checks seven live keep-alive sockets and observes which closes when an eighth opens. The signed read test uses one, two, four and seven connections per board. In the serialized case one coordinator passes the current challenge to each connection in turn. Independent readers fetch their own challenges. The test counts HTTP 403 signature rejections separately and never retries a failed statement. The p95 covers successful requests only.
+- `queue` runs one host task per reader with one outstanding lookup each. A FIFO queue feeds a single connection per board, up to 128 prepared statements per request. Each task verifies the square of the key it requested. Latency includes queueing, transport and the reply. Every reader must make progress and the counts can differ by at most one per board.
+- `throughput` runs the saved-plan benchmarks and two signed SQL workloads. `worker_tps` uses PostgreSQL’s internal timer. `wall_tps` includes the driver, maintenance and HTTP. The best chunk is a short sample. A batch of 16 operations incurs one commit. Each full scan returns 1,000 rows.
+- `replication` increases the disposable stream to 2,560 rows. The row cap keeps the verification read within the reply buffer. The coordinator’s managed tables still have their own smaller limits.
+
+### Stock pgbench through a private adapter
+
+Run `pg/prepare.sh` and `pg/full/native.sh` to install the pinned native PostgreSQL 16.13 tools. The latter also runs the separate Mac benchmarks. On a Mac with the two boards configured, invoke the comparison in a GCT pane.
+
+```sh
+gctd open name=p4-pgbench job=server cmd='"$HOME/.espressif/python_env/idf5.5_py3.12_env/bin/python" -u pg/full/pgbench_wire.py --seconds 600'
+```
+
+[pgbench_wire.py](pgbench_wire.py) starts a separate stock `pgbench` process for each board. Each uses `-n -M simple -j 2 -c 100 -T 600 --random-seed=10901 -f work.sql` after a two-second warmup. The two workloads run independently. The timer covers the response to the last outstanding transaction and excludes initial connection setup. A short trial can spend longer draining the mixed queue than admitting work.
+
+The adapter accepts only the simple frontend messages needed for these two scripts on temporary Unix sockets inside private directories. It checks each statement, argument range and transaction sequence. It has no TCP listener. Each board has one signed HTTP connection and one PostgreSQL session. The 100 connections terminate on the Mac. PostgreSQL on the board parses and plans the actual SQL and returns each result.
+
+Both databases start with 16,000 accounts, ten tellers and one branch. The account table includes an 84-character filler and uses fillfactor 80. The loader requires a primary-key index scan. A stores the account ID as its initial balance so the host can verify every random read. The adapter waits 1 ms to group up to 100 literal SELECTs in one signed message. Each executes in its own transaction. B starts at zero. The adapter holds the backend for one writer from BEGIN through COMMIT. Each of the seven commands requires a separate signed round trip. The host checks every balance read, history count, sums of account IDs and deltas, and final account, branch and teller totals. This test exercises local transactions on B, without replication.
+
+The [recorded run](../../results/capacity/pgbench.json) includes counts, mean latency, TPS, disk use and die temperature samples. The [RDS baseline](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/) used the built-in pgbench workloads at scale 1,000, before AWS added idle connections. We matched the client count, thread count, query mode and target duration. The custom scripts reduce the key ranges, and the P4s have volatile storage, a different transport and a single backend. We did not run a matching RDS instance.
 
 ### NYC flight records
 

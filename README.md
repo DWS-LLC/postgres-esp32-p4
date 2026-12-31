@@ -2,7 +2,7 @@
 
 This port runs the PostgreSQL single-user backend on a 400 MHz RISC-V microcontroller. We tested it on two Waveshare ESP32-P4-POE-ETH boards. Each board has 32 MiB of PSRAM, an Ethernet port, and enough room to join a month of New York flight records to a table of airlines.
 
-One PoE board beat the [read rate AWS published for an RDS `db.m5.large`](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/). It sustained **4,549 read transactions per second** against AWS’s 1,969. Our worker picked from 1,000 accounts in RAM. The AWS clients picked from 100 million. The [comparison](#esp32-p4-mac-and-aws) explains where we saved time and what we counted.
+**One board returned 689 account balances per second to 100 pgbench clients.** That’s 35.0% of the [read rate AWS published for an RDS `db.m5.large`](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/). Both tests ran for ten minutes. The Mac grouped up to 100 reads in each signed request to a single backend. The board held 16,000 accounts in volatile memory. AWS used 100 million accounts. On the seven-command mixed workload, the other board reached 9.59 transactions per second, 0.77% of the published rate. [What the comparison measures](#esp32-p4-mac-and-aws)
 
 The main constraint is persistence. A reboot erases the writable database, including the write-ahead log (WAL). A Mac can restore the tables it manages from a journal. If you send a write directly to a board, keep your own copy.
 
@@ -23,7 +23,7 @@ python3 pg/full/results.py
 git diff --exit-code -- results
 ```
 
-The tests cover both signing formats, batching, migration, lock contention, cleanup, journal recovery, and flight queries. The last command prints nothing if the five charts match the checked-in results. These checks run on the host without contacting a board.
+The tests cover both signing formats, batching, migration, lock contention, cleanup, journal recovery, and flight queries. The last command prints nothing if the six charts match the checked-in results. These checks run on the host without contacting a board.
 
 To check the SQL independently, install the native build tools in the [prerequisites](pg/full/README.md#reproduce-the-local-build). You can skip ESP-IDF and key generation for this step. Build PostgreSQL from the pinned release, run the native benchmark, then load the flight data into a temporary database on a private Unix socket.
 
@@ -63,7 +63,7 @@ There is no postmaster, connection pool, or PostgreSQL wire listener. `psql` can
 
 A batch stops at the first error. Earlier statements can already have committed. Send `BEGIN` and `COMMIT` explicitly for changes that must succeed together. If a statement fails inside the transaction, issue `ROLLBACK`. Check the resulting state before retrying a write after a timeout.
 
-The [build script](pg/full/build.sh) uses an RV32 emulator to create the initial catalogs and test the target code. At boot the board expands a clean database image into PSRAM. We took all P4 measurements on physical boards on 30 December 2026. Both ran firmware `3.0.0-pg16.13-wal` built with ESP-IDF v5.5.7.
+The [build script](pg/full/build.sh) uses an RV32 emulator to create the initial catalogs and test the target code. At boot the board expands a clean database image into PSRAM. All P4 measurements came from physical boards on 30 December 2026. The original measurements used `3.0.0-pg16.13-wal`. The connection tests and ten-minute pgbench comparison used `3.0.0-pg16.13-bound`. Both builds use ESP-IDF v5.5.7.
 
 ## January flights out of New York
 
@@ -129,6 +129,31 @@ The [network test](pg/full/traffic.py) returns every answer to the client. For e
 
 Sharing a signature and round trip across 128 statements raised throughput 26.5-fold. We spent three seconds at each of nine sizes. At the request limit, a longer run returned **119,296 verified answers in 30.05 seconds**, or 3,969.79 reads per second. A separate scan returned 1,000 rows per query at 251.48 queries per second for 30.04 seconds. That amounts to 251,478.20 rows per second.
 
+### How many clients fit?
+
+Both boards kept **seven HTTP connections** open. When we opened an eighth, each evicted the oldest. All seven share one SQL session and a single outstanding challenge. With seven readers taking turns per board, the pair returned 153.44 signed results/s. When each reader fetched a challenge and submitted its own request independently, 493 of 745 requests failed signature checks. The pair returned 49.47 verified results/s. [Connection counts and rejections](results/capacity/clients.json)
+
+For more readers, we put a queue on the Mac. Each reader requested one indexed value, checked the answer, then asked for the next. At 128 readers per board, the pair served **3,874 reads/s**. The highest rate in the sweep was 3,910 reads/s at 512 readers per board. At 1,024 per board the pair served 3,871 reads/s. The 95th percentile latency grew from 66 ms at 128 readers to 529 ms at 1,024. The [2,048 readers](results/capacity/queue.json) were host tasks sharing two connections.
+
+![Throughput flattens near 3,900 prepared reads per second while queue latency rises](results/queue.svg)
+
+### Short runs on the current firmware
+
+These [eight-second runs](results/capacity/throughput.json) used both boards independently. The first six rows use the saved-plan loop. The host timed each run and checked a checksum per group of transactions. The final two rows count SQL statements whose results crossed Ethernet.
+
+| Workload | Pair transactions/s | Work delivered per second |
+| --- | ---: | ---: |
+| Constant `SELECT 6*7` | 21,985 | 21,985 constant results |
+| 16 constant queries per transaction | 3,341 | 53,450 constant results |
+| Random indexed balance | 9,065 | 9,065 lookups |
+| 16 random indexed balances per transaction | 822 | 13,158 lookups |
+| Simple update | 1,881 | 1,881 updates with history |
+| Mixed transaction | 1,196 | 1,196 account, teller and branch updates with history |
+| Prepared statements, 128 per request | 3,901 | 3,901 returned values |
+| Full scan, 1,000 rows per statement | 263 | 262,847 verified rows |
+
+These are the rates we observed for those workloads. The [client and throughput tests](pg/full/README.md#connection-and-throughput-tests) give the request sizes, timers, and raw counts.
+
 ## Two minutes under load
 
 For the [sustained runs](pg/full/sustain.py), one signed command starts a loop inside PostgreSQL. The worker can run up to 1,024 read transactions or 128 mixed transactions per command. It returns a count, checksum, and timings. The host reconstructs the sequence of account IDs and checks the checksum.
@@ -144,18 +169,33 @@ The clock includes signing, transport, host checks, and maintenance. Each board 
 
 ![The die sensors started the mixed test at 42.2 °C on A and 46.8 °C on B](results/thermal.svg)
 
-Across the two-minute read, mixed, and replicated update tests, the highest samples were 45.2 °C on A and 48.8 °C on B. We measured die temperature. We did not measure ambient temperature, power draw, or the temperature after prolonged operation.
+Across the two-minute read, mixed, and replicated update tests, the highest samples were 45.2 °C on A and 48.8 °C on B. We measured die temperature. We did not measure ambient temperature or power draw.
 
 ## ESP32-P4, Mac and AWS
 
-**One P4 exceeded the read rate AWS published for `db.m5.large`.** Board A sustained 4,549.26 read TPS against the [AWS baseline of 1,969.38](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/). That puts A at 2.31 times the published rate and two independent boards at 4.62 times. On mixed transactions, both boards together came in 3.2% below the RDS figure.
+### Ten minutes with 100 pgbench clients
 
-The P4 picked from 1,000 accounts in RAM and ran a saved plan inside PostgreSQL. AWS used 100 clients, simple queries, and [pgbench scale 1,000](https://www.postgresql.org/docs/16/pgbench.html), or 100 million accounts. AWS was measuring the cost of idle connections. We used its run without extra idle sessions. The comparison describes those runs. We have no measurement of the RDS instance running the P4 workload.
+We used [the AWS baseline](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/) from Yaser Raja’s study of idle PostgreSQL connections. In that run AWS had 100 active clients and no extra idle connections. We matched four settings with stock PostgreSQL 16.13 `pgbench` on the Mac. Each run used 100 clients, two threads, simple queries and a 600-second timer. The client clock includes the time spent waiting for replies. Both reports exclude connection setup.
+
+| Workload | ESP32-P4 TPS | RDS db.m5.large TPS | P4 share of published rate | P4 mean latency | RDS mean latency |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Random account read, board A | 688.83 | 1,969.38 | 35.0% | 145.2 ms | 50.8 ms |
+| Mixed transaction, board B | 9.59 | 1,249.12 | 0.77% | 10,424.2 ms | 80.1 ms |
+
+A completed 413,300 reads and B committed 5,854 mixed transactions. Both reported zero failures. Including the time to finish outstanding requests, the runs took 600.0 and 610.2 seconds. The highest die temperatures we sampled were 52.2 °C on A and 48.8 °C on B. [Raw results](results/capacity/pgbench.json) · [How to repeat the test](pg/full/README.md#stock-pgbench-through-a-private-adapter)
+
+The 100 clients per test connected to a [private Unix socket on the Mac](pg/full/pgbench_wire.py). The adapter forwarded their SQL to one backend per board. It grouped 99.98 reads per signed request on average. A parsed and planned every SELECT and returned every balance. B served one transaction at a time. Each mixed transaction took seven signed round trips, from BEGIN through COMMIT. A client waiting for its turn on B paid for the transactions ahead of it.
+
+The [standard scale factor](https://www.postgresql.org/docs/16/pgbench.html) in the AWS report was 1,000. Its account table had 6,250 times as many rows as ours. We reduced the key ranges to fit 16,000 accounts, ten tellers and one branch in PSRAM. RDS used persistent storage. Our boards lose every change on reset. We have no measurement of either system running the other’s full configuration.
+
+### Why the other rates differ
+
+The earlier 4,549.26 TPS result used one signed command to run up to 1,024 saved-plan transactions against 1,000 accounts on A. The Mac got a checksum. The ten-minute run above timed a SQL request and a returned balance for every transaction. The table below keeps the earlier benchmark results for reference.
 
 | System | Clients | Configuration | Read TPS | Mixed TPS | Source |
 | --- | ---: | --- | ---: | ---: | --- |
-| ESP32-P4 A | 1 | PSRAM | 4,549.26 | 604.36 | Measured · 120 s |
-| ESP32-P4 B | 1 | PSRAM | 4,550.77 | 604.51 | Measured · 120 s |
+| ESP32-P4 A | 1 | Saved plans in PSRAM | 4,549.26 | 604.36 | Measured · 120 s |
+| ESP32-P4 B | 1 | Saved plans in PSRAM | 4,550.77 | 604.51 | Measured · 120 s |
 | ESP32-P4 pair | 1 per board | Independent, PSRAM | 9,098.53 | 1,208.72 | Measured · 120 s |
 | Mac M5 Max | 1 | fsync off | 96,088.08 | 12,117.80 | Measured · 10 s |
 | Mac M5 Max | 8 | fsync off | 234,797.72 | 23,964.48 | Measured · 10 s |
@@ -166,7 +206,7 @@ The P4 picked from 1,000 accounts in RAM and ran a saved plan inside PostgreSQL.
 | EC2 m6gd.8xlarge | 16 | 32 vCPUs | 288,867 | 34,409 | Published |
 | Aurora r4.16xlarge | 2,048 | 64 vCPUs | n/a | 41,498 | Published |
 
-The pair ran independent databases in parallel. We divided the combined transaction count by the interval from the first start to the last finish. The next section covers writes that must reach both boards.
+The pair ran independent databases in parallel. We divided the combined transaction count by the interval from the first start to the last finish. The [replication tests](#two-phase-writes) cover writes that must reach both boards.
 
 The [native comparison](pg/full/reference.py) used stock PostgreSQL 16.13 on an 18-core Apple M5 Max with 128 GiB RAM. We kept the small P4 dataset. Native `pgbench` ran prepared scripts over a Unix socket with 32 MiB shared buffers, synchronous commit on, and autovacuum off. Each case had one second of warmup. With one client, mixed TPS rose slightly with `fsync` enabled. One ten-second run per setting is too little evidence to attribute that difference to `fsync`.
 
@@ -210,6 +250,20 @@ The coordinator compacts the journal before a write would take it past 400 entri
 ![Replicated rows per second for six sizes of the disposable update](results/replication.svg)
 
 One-row updates reached 24.09 commits per second in the four-second trial. At 1,024 rows per commit, the longer run finished 1,029 commits in 120.09 seconds. That is **8.57 commits per second** and **8,774.52 replicated rows per second**. Each changed row counts once across the pair.
+
+### Why the same 32-row commit ran at two speeds
+
+A two-second check measured 13.47 commits/s after an earlier test had reached 23.02. We repeated the test on `-bound` three times per client mode, five seconds per run, rotating the order. Each commit included both prepares, a synced decision on the Mac, both commits and verification of both copies.
+
+| Client mode | Run 1 | Run 2 | Run 3 | Total commits ÷ total seconds |
+| --- | ---: | ---: | ---: | ---: |
+| In-process signing, persistent connection | 23.59 | 23.36 | 23.51 | **23.49** |
+| In-process signing, fresh connections | 20.08 | 19.84 | 19.85 | 19.92 |
+| OpenSSL subprocess, fresh connections | 13.97 | 13.97 | 13.64 | 13.86 |
+
+The slower rate reproduced with the fallback client. It launches a process per signature and fetches a challenge for each request. [Raw trials](results/capacity/stream.json)
+
+In a separate [six-second sweep](results/capacity/replication.json), single-row updates reached 24.90 commits/s. At 2,560 rows per transaction the pair committed 24 times in 6.15 seconds, or **9,994 replicated rows/s**. That counts each logical row once. The largest batch in the two-minute test was 1,024 rows.
 
 ## Memory and recovery
 

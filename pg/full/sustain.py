@@ -33,7 +33,9 @@ def sample(name, boot):
     }
 
 
-def run(mode, seconds, names):
+def run(mode, seconds, names, *, batch=1, save=True):
+    write = mode in ("tpcb-like", "simple-update")
+    require(not write or batch == 1, "write workloads need one operation per transaction")
     gate = Barrier(len(names), timeout=25)
 
     def worker(name):
@@ -42,7 +44,6 @@ def run(mode, seconds, names):
         q = c.query
         seed = 303012 if name == "A" else 303113
         created = []
-        write = mode == "tpcb-like"
         chunks = []
         model = Model()
 
@@ -73,8 +74,8 @@ def run(mode, seconds, names):
             tx = us = prev = epochs = 0
             series = [dict(seconds=0, tx=0, **stats)]
             while time.monotonic() - start < seconds:
-                r = q(f":bench {mode} {L.BENCH_WRITE if write else L.BENCH_READ} {seed} 1")
-                seed = model.verify(r, mode, seed, 1)
+                r = q(f":bench {mode} {L.BENCH_WRITE if write else L.BENCH_READ} {seed} {batch}")
+                seed = model.verify(r, mode, seed, batch)
                 tx += r["transactions"]
                 us += r["us"]
                 chunks.append(
@@ -138,7 +139,8 @@ def run(mode, seconds, names):
         result = dict(zip(names, workers.map(worker, names)))
     duration = max(r["end"] for r in result.values()) - min(r["start"] for r in result.values())
     total = sum(r["tx"] for r in result.values())
-    (OUT / f"sustain-{mode}-{seconds}.json").write_text(json.dumps(result, indent=2))
+    if save:
+        (OUT / f"sustain-{mode}-{seconds}.json").write_text(json.dumps(result, indent=2))
     print(
         "PASS",
         mode,
@@ -148,6 +150,7 @@ def run(mode, seconds, names):
         "independent wall TPS",
         flush=True,
     )
+    return result
 
 
 if __name__ == "__main__":

@@ -1,0 +1,193 @@
+{
+  "version": "3.0.0-pg16.13-bound",
+  "test": "throughput",
+  "target_seconds": 8,
+  "results": {
+    "engine": [
+      {
+        "mode": "fixed",
+        "operations_per_tx": 1,
+        "tx": 176128,
+        "seconds": 8.011272375006229,
+        "wall_tps": 21985.022073333646,
+        "operations_s": 21985.022073333646,
+        "nodes": {
+          "A": {
+            "transactions": 88064,
+            "worker_tps": 13438.156159968748,
+            "wall_tps": 10992.75453781354,
+            "worker_us": 6553280,
+            "best_chunk_tps": 13505.849457260054
+          },
+          "B": {
+            "transactions": 88064,
+            "worker_tps": 13440.141434046485,
+            "wall_tps": 10992.692675346383,
+            "worker_us": 6552312,
+            "best_chunk_tps": 13498.727903083352
+          }
+        }
+      },
+      {
+        "mode": "select-only",
+        "operations_per_tx": 1,
+        "tx": 73728,
+        "seconds": 8.133502832846716,
+        "wall_tps": 9064.729122888286,
+        "operations_s": 9064.729122888286,
+        "nodes": {
+          "A": {
+            "transactions": 36864,
+            "worker_tps": 4927.740771748047,
+            "wall_tps": 4539.814912197038,
+            "worker_us": 7480913,
+            "best_chunk_tps": 5034.093199549685
+          },
+          "B": {
+            "transactions": 36864,
+            "worker_tps": 4914.728186094135,
+            "wall_tps": 4532.432987786907,
+            "worker_us": 7500720,
+            "best_chunk_tps": 5044.682884533909
+          }
+        }
+      },
+      {
+        "mode": "select-only",
+        "operations_per_tx": 16,
+        "tx": 7130,
+        "seconds": 8.6699080420658,
+        "wall_tps": 822.3847318109638,
+        "operations_s": 13158.15570897542,
+        "nodes": {
+          "A": {
+            "transactions": 3561,
+            "worker_tps": 423.41714400677466,
+            "wall_tps": 411.0827552915851,
+            "worker_us": 8410146,
+            "best_chunk_tps": 429.74706315711325
+          },
+          "B": {
+            "transactions": 3569,
+            "worker_tps": 424.0446253205137,
+            "wall_tps": 411.6614495793126,
+            "worker_us": 8416567,
+            "best_chunk_tps": 430.9170113764945
+          }
+        }
+      },
+      {
+        "mode": "simple-update",
+        "operations_per_tx": 1,
+        "tx": 15232,
+        "seconds": 8.096300832927227,
+        "wall_tps": 1881.3530171769632,
+        "operations_s": 1881.3530171769632,
+        "nodes": {
+          "A": {
+            "transactions": 7552,
+            "worker_tps": 1196.1870271362757,
+            "wall_tps": 940.7010349654375,
+            "worker_us": 6313394,
+            "best_chunk_tps": 1222.0970421432528
+          },
+          "B": {
+            "transactions": 7680,
+            "worker_tps": 1205.9106580362404,
+            "wall_tps": 948.597155736835,
+            "worker_us": 6368631,
+            "best_chunk_tps": 1235.3542957515394
+          }
+        }
+      },
+      {
+        "mode": "tpcb-like",
+        "operations_per_tx": 1,
+        "tx": 9728,
+        "seconds": 8.133893584134057,
+        "wall_tps": 1195.9831905073606,
+        "operations_s": 1195.9831905073606,
+        "nodes": {
+          "A": {
+            "transactions": 4864,
+            "worker_tps": 693.9597537584256,
+            "wall_tps": 598.0118625671482,
+            "worker_us": 7009052,
+            "best_chunk_tps": 713.3701164799643
+          },
+          "B": {
+            "transactions": 4864,
+            "worker_tps": 705.3523832615703,
+            "wall_tps": 606.4052363110497,
+            "worker_us": 6895844,
+            "best_chunk_tps": 726.5008201513165
+          }
+        }
+      },
+      {
+        "mode": "fixed",
+        "operations_per_tx": 16,
+        "tx": 28672,
+        "seconds": 8.5829009169247,
+        "wall_tps": 3340.595479025212,
+        "operations_s": 53449.527664403395,
+        "nodes": {
+          "A": {
+            "transactions": 14336,
+            "worker_tps": 1764.3654062784874,
+            "wall_tps": 1670.297739512606,
+            "worker_us": 8125301,
+            "best_chunk_tps": 1771.574192454547
+          },
+          "B": {
+            "transactions": 14336,
+            "worker_tps": 1764.7059547624226,
+            "wall_tps": 1670.5305390054032,
+            "worker_us": 8123733,
+            "best_chunk_tps": 1774.52755803173
+          }
+        }
+      }
+    ],
+    "wire": [
+      {
+        "type": "batch",
+        "queries": 128,
+        "rows_per_query": 1,
+        "nodes": {
+          "A": {
+            "tx": 15616,
+            "seconds": 8.007061417
+          },
+          "B": {
+            "tx": 15744,
+            "seconds": 8.039878
+          }
+        },
+        "seconds": 8.039878,
+        "tx": 31360,
+        "tps": 3900.5566999897264,
+        "rows_s": 3900.5566999897264
+      },
+      {
+        "type": "scan",
+        "queries": 6,
+        "rows_per_query": 1000,
+        "nodes": {
+          "A": {
+            "tx": 1056,
+            "seconds": 8.010200084
+          },
+          "B": {
+            "tx": 1050,
+            "seconds": 8.012276917
+          }
+        },
+        "seconds": 8.012276917,
+        "tx": 2106,
+        "tps": 262.84663171483845,
+        "rows_s": 262846.63171483844
+      }
+    ]
+  }
+}

@@ -28,6 +28,12 @@ class Operations(unittest.TestCase):
     def test_locked_tools(self):
         with p4.cluster_lock():
             for args in [
+                ["pgbench_wire.py"],
+                ["capacity.py", "clients"],
+                ["flights.py"],
+                ["../check.py", "--board", "A"],
+                ["../measure.py", "--board", "A"],
+                ["../../p4.py", "board.invalid", "sql", "SELECT 42", "--mac", "02:00:00:00:00:0a"],
                 ["verify.py", "--board", "A"],
                 ["battery.py", "A"],
                 ["sustain.py", "select-only"],
@@ -86,10 +92,28 @@ class Operations(unittest.TestCase):
             patch.object(c, "sql") as sql,
             patch.object(p4, "query") as checkpoint,
         ):
-            stream.cleanup("AB", {"A": 7, "B": 7}, None, None, "stream_1")
+            decision = self.base / "stream_1.json"
+            decision.write_text("{}")
+            stream.cleanup("AB", {"A": 7, "B": 7}, None, decision, "stream_1")
+            self.assertFalse(decision.exists())
             for name, (host, mac) in c.BOARDS.items():
                 sql.assert_any_call(name, "DROP TABLE stream_1")
                 checkpoint.assert_any_call(host, ":checkpoint", mac=mac)
+
+    def test_keep_decision_until_both_finish(self):
+        decision = self.base / "stream_1.json"
+        decision.write_text('{"gid":"stream_1_2"}')
+        clients = {n: Mock() for n in "AB"}
+        clients["A"].query.side_effect = OSError("checkpoint failed")
+        with (
+            patch.dict(c.clients, clients),
+            patch.object(c, "live", return_value={"boot_id": 7}),
+            patch.object(c, "sql", return_value=[["stream_1_2"]]) as sql,
+            self.assertRaises(ExceptionGroup),
+        ):
+            stream.cleanup("AB", {"A": 7, "B": 7}, "stream_1_2", decision, "stream_1")
+        sql.assert_any_call("B", "COMMIT PREPARED 'stream_1_2'")
+        self.assertEqual(decision.read_text(), '{"gid":"stream_1_2"}')
 
     def test_traffic_cleanup(self):
         clients = {n: Mock() for n in "AB"}

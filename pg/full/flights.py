@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 
 import p4limits as L
 from client import Client, batches
@@ -292,15 +292,21 @@ def experiment(tables, expected, split):
 
 
 def run(host_only):
+    # Fail before downloading the fixture or building the native reference
+    # when another operator already owns the board sessions.
+    with nullcontext() if host_only else hardware_lock():
+        run_test(host_only)
+
+
+def run_test(host_only):
     tables = data()
     expected = native(tables)
     print("Native SQL", json.dumps(expected), flush=True)
     if host_only:
         return
     OUT.mkdir(parents=True, exist_ok=True)
-    with hardware_lock():
-        nodes = experiment(tables, expected, False)
-        split = experiment(tables, expected, True)
+    nodes = experiment(tables, expected, False)
+    split = experiment(tables, expected, True)
     report = {
         "source": URL,
         "sha256": DIGEST,
