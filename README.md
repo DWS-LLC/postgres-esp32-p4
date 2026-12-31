@@ -1,12 +1,87 @@
 # PostgreSQL 16.13 on the ESP32-P4
 
-This port runs the PostgreSQL single-user backend on a 400 MHz RISC-V microcontroller. We paid **$25 each** for two Waveshare ESP32-P4-POE-ETH boards. Each board has 32 MiB of PSRAM, an Ethernet port, and enough room to join a month of New York flight records to a table of airlines.
+A $25 ESP32-P4 boots a PostgreSQL backend in **0.60 seconds**. On each of our two PoE boards, one FreeRTOS task runs the parser, planner, executor, heap, B-trees, transactions and write-ahead log. A query joining 27,004 flights to their airlines fits in 32 MiB of PSRAM.
 
-**One board returned 689 account balances per second to 100 pgbench clients.** That’s 35.0% of the [read rate AWS published for an RDS `db.m5.large`](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/). Both tests ran for ten minutes. The Mac grouped up to 100 reads in each signed request to a single backend. The board held 16,000 accounts in volatile memory. AWS used 100 million accounts. On the seven-command mixed workload, the other board reached 9.59 transactions per second, 0.77% of the published rate. [What the comparison measures](#esp32-p4-mac-and-aws)
+The [build](pg/full/build.py) compiles 805 upstream C files. It patches three of them in the build directory, adapts headers and links a small platform layer. An RV32 emulator runs the bootstrap SQL to build the catalogs. The firmware carries a compressed snapshot, expands it into RAM and starts PostgreSQL locally. The time above includes decompression and the SQL self-test. It excludes the bootloader and DHCP.
 
-The main constraint is persistence. A reboot erases the writable database, including the write-ahead log (WAL). A Mac can restore the tables it manages from a journal. If you send a write directly to a board, keep your own copy.
+**Storage is volatile.** A reboot restores the baked-in database. A separate host can recover the tables it manages from its journal. Keep a copy of anything you write directly.
 
-[Run the checks](#run-the-checks) · [Build and deploy](pg/full/README.md) · [Flight queries](#january-flights-out-of-new-york) · [Cost and power](#cost-and-power) · [Recovery](#two-phase-writes) · [Research article](https://research.dws.rip/p4)
+[USB quickstart](#blank-board-usb-quickstart) · [Offline checks](#run-the-checks) · [Flight queries](#january-flights-out-of-new-york) · [Mac comparison](#esp32-p4-and-m5-max) · [Cost and power](#cost-and-power) · [Research article](https://research.dws.rip/p4)
+
+<a href="https://research.dws.rip/p4#terminal"><img src="results/p4-bench.png" width="330" alt="Two ESP32-P4 PoE boards on the test bench"></a>
+
+The two boards on the bench. The cat hair came free. [Watch the 16-second terminal session](https://research.dws.rip/p4#terminal) or download the [asciicast](results/p4.cast). The shell helper calls `p4.py` with a pinned Ethernet MAC and displays the JSON rows with `jq`. The sample tables are from the [two-board example](#two-phase-writes).
+
+## Blank-board USB quickstart
+
+Use one **blank** Waveshare ESP32-P4-POE-ETH (rev 3.2, 32 MiB flash and PSRAM), its USB data cable, Ethernet with DHCP, and a trusted LAN. One board is enough. You build both images here. No other firmware download or two-board inventory is required.
+
+These steps target macOS with Bash, Xcode Command Line Tools, Python 3.11 or newer, OpenSSL, uv, GNU Make, Perl, bison, flex, curl and shasum. Install [ESP-IDF v5.5.7 for ESP32-P4](https://docs.espressif.com/projects/esp-idf/en/v5.5.7/esp32p4/get-started/index.html). Start a Bash shell and activate its Python environment. Adjust the export path to match the installation.
+
+### 1. Build and verify both images
+
+```bash
+git clone https://github.com/DWS-LLC/postgres-esp32-p4.git
+cd postgres-esp32-p4
+source "$HOME/esp/esp-idf/export.sh"
+idf.py --version
+export P4_STATE_DIR="$HOME/.local/state/postgres-esp32-p4"
+export P4_KEY="$P4_STATE_DIR/control.key"
+(
+  set -eo pipefail
+  umask 077
+  mkdir -p "$P4_STATE_DIR"
+  if [ ! -e "$P4_KEY" ]; then
+    openssl ecparam -name prime256v1 -genkey -noout -out "$P4_KEY"
+  fi
+  openssl pkey -in "$P4_KEY" -pubout -out main/control.pem
+  pg/full/recovery.sh
+  pg/full/build.sh
+  python3 pg/full/usb.py
+)
+```
+
+Back up the private key outside the repository. The shell commands reuse it when present. Only the public key goes into the images. Wait for `PASS RV32` and the three-line flash plan. With no port argument, [usb.py](pg/full/usb.py) checks the key, image digest, rollback settings, chip target and partition layout without opening a device.
+
+### 2. Install recovery once over USB
+
+Connect the Ethernet cable and the board’s USB serial port. Use the device name from your OS, for example `/dev/cu.usbmodem101` on macOS. Close any serial monitor before flashing.
+
+```bash
+python3 -m serial.tools.list_ports
+PORT=/dev/cu.usbmodem101    # replace with your device
+python3 pg/full/usb.py --flash-blank "$PORT"
+python3 -m serial.tools.miniterm "$PORT" 115200
+```
+
+The USB command checks for 32 MiB of erased flash before writing anything. On a mismatch, **stop**. Never run it on an installed board. It writes the IDF bootloader, partition table and management-only recovery app in `ota_1`. It leaves `ota_0` and OTA metadata blank. On first boot the [IDF bootloader](https://github.com/espressif/esp-idf/blob/v5.5.7/components/bootloader_support/src/bootloader_utility.c#L576-L617) tries the empty slot, finds recovery in the second slot and marks it valid. An invalid image message for the empty slot is expected. A plain `idf.py flash` puts the app in the wrong slot for this procedure.
+
+Press RESET if you missed the startup log. Record the Ethernet MAC from serial diagnostics and the DHCP address from the lease log. Exit miniterm with Ctrl+]. The recovery build has diagnostics, reboot and signed update routes. It has no SQL endpoint.
+
+### 3. Install PostgreSQL and check the result
+
+Replace both example values with the ones you recorded. Reserve the DHCP lease through the reboot.
+
+```bash
+P4_A_IP=192.0.2.10
+P4_A_MAC=02:00:00:00:00:0a
+./p4.py "$P4_A_IP" status --mac "$P4_A_MAC"
+```
+
+Check for `p4-recovery-1`, `ota_1` and `pending: false`. Then send the locally verified app over Ethernet.
+
+```bash
+(
+  set -eo pipefail
+  python3 pg/full/usb.py
+  ./p4.py "$P4_A_IP" update --mac "$P4_A_MAC" --image build-fast/dwsespp4.bin
+  ./p4.py "$P4_A_IP" sql "SELECT 6*7, current_user, current_setting('is_superuser')" --mac "$P4_A_MAC"
+)
+```
+
+Look for `ota_0`, `pg.ready` true and `[[42,"p4","off"]]`. The board tests SQL before DHCP can confirm the app. A failed pending install can roll back to recovery. To check reboot, run `./p4.py "$P4_A_IP" reboot --mac "$P4_A_MAC"` and repeat the query. Reboot clears writable data. To update again, use `recover` first and confirm `ota_1` before sending another image.
+
+We verified both binaries and the flash plan locally. The physical SQL, signed update and reboot tests used boards with an existing recovery installation. The blank-flash procedure still needs its first physical USB test. For a provisioned board or a pair, use the [signed rollout guide](pg/full/README.md#signed-board-rollout).
 
 ## Run the checks
 
@@ -37,9 +112,7 @@ The last command prints the six reference answers. Look for `[[27004, 26398, 271
 
 ### Run a query on a provisioned board
 
-For a new build, start with the [signed deployment procedure](pg/full/README.md#signed-board-rollout). It assumes the board already has the v3.0.0 recovery image in `ota_1` and a management key. Keep the private key outside the checkout. Never install a build made with a disposable test key.
-
-On the trusted LAN, set `P4_A_IP` and `P4_A_MAC` to the board's DHCP address and expected Ethernet MAC. The CLI uses OpenSSL and reads `~/p4-eth/private/control.key` by default. Use `--key PATH` to choose another file.
+Set `P4_A_IP` and `P4_A_MAC` to the DHCP address and trusted Ethernet MAC. Use `P4_KEY` or `--key PATH` for an existing signing key. All tools default to the state directory’s `control.key` on a fresh installation.
 
 ```sh
 ./p4.py "$P4_A_IP" status --mac "$P4_A_MAC"
@@ -48,7 +121,7 @@ On the trusted LAN, set `P4_A_IP` and `P4_A_MAC` to the board's DHCP address and
 
 Check that `pg.ready` is true and `pending` is false. The query should return `[[42, "p4", "off"]]` in `rows`. You can copy [p4.py](p4.py) to a recovery machine on its own.
 
-Firmware `3.0.0-pg16.13-bound` checks each signature against its own Ethernet MAC. The signer uses the MAC you supply or the one in the operator’s inventory. Always get it from a trusted source. HTTP exposes the SQL and results, and the client cannot authenticate the server. The original v3 recovery image still needs the [legacy signing format](pg/full/README.md#signed-board-rollout). Use a trusted LAN.
+Firmware `3.0.0-pg16.13-bound` checks each signature against its own Ethernet MAC. The signer uses the MAC you supply or the one in the operator’s inventory. Always get it from a trusted source. HTTP exposes the SQL and results, and the client cannot authenticate the server. Existing v3 installations use the [legacy recovery flag](pg/full/README.md#signed-board-rollout). Use a trusted LAN.
 
 ## Where the query runs
 
@@ -131,6 +204,8 @@ Sharing a signature and round trip across 128 statements raised throughput 26.5-
 
 ### How many clients fit?
 
+[Read the queueing study](https://research.dws.rip/p4-queueing)
+
 Both boards kept **seven HTTP connections** open. When we opened an eighth, each evicted the oldest. All seven share one SQL session and a single outstanding challenge. With seven readers taking turns per board, the pair returned 153.44 signed results/s. When each reader fetched a challenge and submitted its own request independently, 493 of 745 requests failed signature checks. The pair returned 49.47 verified results/s. [Connection counts and rejections](results/capacity/clients.json)
 
 For more readers, we put a queue on the Mac. Each reader requested one indexed value, checked the answer, then asked for the next. At 128 readers per board, the pair served **3,874 reads/s**. The highest rate in the sweep was 3,910 reads/s at 512 readers per board. At 1,024 per board the pair served 3,871 reads/s. The 95th percentile latency grew from 66 ms at 128 readers to 529 ms at 1,024. The [2,048 readers](results/capacity/queue.json) were host tasks sharing two connections.
@@ -171,22 +246,20 @@ The clock includes signing, transport, host checks, and maintenance. Each board 
 
 Across the two-minute read, mixed, and replicated update tests, the highest samples were 45.2 °C on A and 48.8 °C on B. The boards logged die temperature. We read [power separately at the PoE switch](#cost-and-power).
 
-## ESP32-P4, Mac and AWS
+## ESP32-P4 and M5 Max
 
-### Ten minutes with 100 pgbench clients
+**Compute only, everything in RAM.** We used the same 16,000 accounts, account IDs as balances, PostgreSQL 16.13, simple queries and a 600-second timer on both systems. Stock pgbench ran 100 clients on two threads. The P4 adapter batched up to **100 reads per signed request**. Each SELECT had its own transaction and returned its own value. The M5 Max used a local Unix socket and 100 PostgreSQL sessions.
 
-We used [the AWS baseline](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/) from Yaser Raja’s study of idle PostgreSQL connections. In that run AWS had 100 active clients and no extra idle connections. We matched four settings with stock PostgreSQL 16.13 `pgbench` on the Mac. Each run used 100 clients, two threads, simple queries and a 600-second timer. The client clock includes the time spent waiting for replies. Both reports exclude connection setup.
+| Random indexed read | Transactions/s | Client cycle | Completed |
+| --- | ---: | ---: | ---: |
+| [ESP32-P4 A](results/capacity/pgbench.json) | 688.83 | 145.174 ms | 413,300 |
+| [Apple M5 Max](results/capacity/native-read.json) | 324,784.63 | 0.308 ms | 194,853,309 |
 
-| Workload | ESP32-P4 TPS | RDS db.m5.large TPS | P4 share of published rate | P4 mean latency | RDS mean latency |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Random account read, board A | 688.83 | 1,969.38 | 35.0% | 145.2 ms | 50.8 ms |
-| Mixed transaction, board B | 9.59 | 1,249.12 | 0.77% | 10,424.2 ms | 80.1 ms |
+Client cycle time is 100 clients divided by TPS, expressed in milliseconds. It includes queueing, client work and transport after initial connection setup. With progress reporting enabled, native pgbench timed individual transactions at 0.201 ms on average. We use the same cycle calculation for both rows. On the board, Ethernet traffic and MAC-bound signatures share one session. On the Mac, the entire working set stayed in PostgreSQL’s shared buffers. The [native run](pg/full/mac_read.py) recorded zero account heap or index reads from storage. Both runs reported zero failures. Neither run required durable storage. [Reproduce the comparison](pg/full/README.md#stock-pgbench-through-a-private-adapter)
 
-A completed 413,300 reads and B committed 5,854 mixed transactions. Both reported zero failures. Including the time to finish outstanding requests, the runs took 600.0 and 610.2 seconds. The highest die temperatures we sampled were 52.2 °C on A and 48.8 °C on B. [Raw results](results/capacity/pgbench.json) · [How to repeat the test](pg/full/README.md#stock-pgbench-through-a-private-adapter)
+### Why mixed writes fell to 9.59 TPS
 
-The 100 clients per test connected to a [private Unix socket on the Mac](pg/full/pgbench_wire.py). The adapter forwarded their SQL to one backend per board. It grouped 99.98 reads per signed request on average. A parsed and planned every SELECT and returned every balance. B served one transaction at a time. Each mixed transaction took seven signed round trips, from BEGIN through COMMIT. A client waiting for its turn on B paid for the transactions ahead of it.
-
-The [standard scale factor](https://www.postgresql.org/docs/16/pgbench.html) in the AWS report was 1,000. Its account table had 6,250 times as many rows as ours. We reduced the key ranges to fit 16,000 accounts, ten tellers and one branch in PSRAM. RDS used persistent storage. Our boards lose every change on reset. We have no measurement of either system running the other’s full configuration.
+B committed 5,854 mixed transactions in 610.2 seconds including the final queue drain. Each client held the board's only session across **seven signed round trips**. The 100 clients waited 10.42 seconds on average. The figure measures that serialized path through the [adapter](pg/full/pgbench_wire.py) and PostgreSQL. In the on-board loop B reached **604.51 TPS** with saved plans, 1,000 accounts and a checksum per group. The workloads also differ in data size and plan reuse, so the gap cannot be attributed entirely to transport.
 
 ### Why the other rates differ
 
@@ -210,9 +283,9 @@ The pair ran independent databases in parallel. We divided the combined transact
 
 The [native comparison](pg/full/reference.py) used stock PostgreSQL 16.13 on an 18-core Apple M5 Max with 128 GiB RAM. We kept the small P4 dataset. Native `pgbench` ran prepared scripts over a Unix socket with 32 MiB shared buffers, synchronous commit on, and autovacuum off. Each case had one second of warmup. With one client, mixed TPS rose slightly with `fsync` enabled. One ten-second run per setting is too little evidence to attribute that difference to `fsync`.
 
-### Published AWS results
+### Published AWS results for context
 
-We ran no cloud instances. The table rounds published rates to whole TPS. An `n/a` means we have no result for that case.
+The [RDS study](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/) used 100 million accounts on persistent storage. We ran no cloud instances. The table rounds published rates to whole TPS. An `n/a` means we have no result for that case.
 
 - [AWS measured RDS for PostgreSQL](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/) with 8 GB of memory and an io1 volume provisioned for 3,000 IOPS. The test ran for 600 seconds.
 - [Percona tested PostgreSQL 13.1 on EC2](https://www.percona.com/blog/postgresql-on-arm-based-aws-ec2-instances-is-it-any-good/) for 600 seconds with 128 GiB RAM and 32 GB shared buffers. The dataset fit in memory. The [Intel Xeon and Graviton2 instances](https://docs.aws.amazon.com/ec2/latest/instancetypes/gp.html) used two local NVMe drives in RAID 0 and a single NVMe drive, respectively.
@@ -233,7 +306,7 @@ For a 365-day year at **$0.20/kWh**, we applied those readings to both ports. Ea
 | 12 | 23.21 | $4.64 | $54.64 |
 | 24 | 32.76 | $6.55 | $56.55 |
 
-These figures cover the two ports. Each additional watt drawn continuously by the Mac or switch adds 8.76 kWh a year, or $1.75 at this rate. The [interactive calculator](https://research.dws.rip/p4#power) and [offline script](pg/full/cost.py) let you include that overhead once.
+These figures cover the two ports. Each additional watt drawn continuously by the Mac or switch adds 8.76 kWh a year, or $1.75 at this rate. The [interactive calculator](https://research.dws.rip/p4-power) and [offline script](pg/full/cost.py) let you include that overhead once.
 
 If a port averaged 1.87 W during the [ten-minute tests](results/capacity/pgbench.json), dividing watts by transactions per second would give **2.71 mJ per read** on A (about 368 reads per joule) and **194.93 mJ per mixed transaction** on B. To measure either figure, integrate the port’s power over the same interval as the verified transaction count, including the last reply, then divide joules by that count.
 
@@ -256,6 +329,8 @@ We priced 730 hours of On-Demand, Single-AZ PostgreSQL in Northern Virginia usin
 The RDS examples cover compute and the specified storage. They exclude extra backups, data transfer, discounts and taxes. RDS supplies managed, persistent storage. Our $50 buys two volatile databases. AWS reported no instance wattage, so we can’t compare energy efficiency across platforms.
 
 ## Two-phase writes
+
+[Read the replication study](https://research.dws.rip/p4-replication)
 
 Use [cluster.py](pg/full/cluster.py) when a change must reach both boards. The coordinator records its decisions in `~/.local/state/postgres-esp32-p4/cluster.json` on the Mac. **Back up the state directory on separate media.** If you used an older checkout, run `python3 pg/full/migrate.py` there before cleaning it. All operators must use the [same state directory](pg/full/README.md#operator-state).
 
@@ -319,7 +394,7 @@ The worker checks for a checkpoint between transactions after 1 MiB of new WAL. 
 
 On both boards, a 16,000-row insert inside `BEGIN` returned a space error. We rolled back, ran `SELECT 42`, and confirmed that the new table was gone without rebooting. In a separate [replay test](pg/full/replay_test.py), each board applied 400 transactions of 256 upserts with 14 automatic checkpoints. A took 28.43 seconds and B took 28.31 seconds. The reserve only protects space for WAL. The flight test ran out of heap with room to spare on disk.
 
-The firmware and CLI protect the v3.0.0 image in `ota_1`. The signed update goes to `ota_0`. Verify the first board's identity, SQL self-test, DHCP lease, and reboot before updating the second. SQL timestamps usually start near 1970 because the firmware has no SNTP client. Supply timestamps with your data if they matter.
+The firmware and CLI protect the recovery image in `ota_1`. The signed update goes to `ota_0`. Verify the first board's identity, SQL self-test, DHCP lease, and reboot before updating the second. SQL timestamps usually start near 1970 because the firmware has no SNTP client. Supply timestamps with your data if they matter.
 
 ### What happens when a query runs too long?
 

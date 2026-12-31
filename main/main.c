@@ -65,7 +65,9 @@ char *diagnostics(void)
         cJSON_AddStringToObject(root, "spare_slot", spare->label);
         cJSON_AddStringToObject(root, "spare_version", desc.version);
     }
+#ifndef P4_RECOVERY
     database_info(root);
+#endif
     network_info(root);
     char *result = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
@@ -92,6 +94,7 @@ void app_main(void)
            esp_ota_get_running_partition()->label);
 
     boot_id = esp_random();
+#ifndef P4_RECOVERY
     // DHCP confirms pending images. Run the backend check before enabling
     // Ethernet so a fault here is still covered by bootloader rollback.
     if (!database_start() && pending_update()) {
@@ -99,6 +102,7 @@ void app_main(void)
         esp_ota_mark_app_invalid_rollback_and_reboot();
         esp_restart();
     }
+#endif
     network_start();
     char *info = diagnostics();
     if (info) {

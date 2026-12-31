@@ -127,11 +127,10 @@ def status(name, version=VERSION):
             and board["idf"] == "v5.5.7" and board["psram_bytes"] == 33554432
             and board["flash_bytes"] == 33554432, "unexpected hardware or firmware")
     if version == VERSION:
-        require(board["slot"] == "ota_0" and board["spare_version"] == "3.0.0" and
-                board["spare_slot"] == "ota_1" and board["pg"]["ready"] and not board["pending"],
+        require(board["slot"] == "ota_0" and p4.recovery_spare(board) and board["pg"]["ready"] and not board["pending"],
                 f"experiment or recovery mismatch {board}")
     else:
-        require(board["slot"] == "ota_1", "will only deploy from v3 in ota_1")
+        require(p4.confirmed_recovery(board, legacy=version == p4.LEGACY), "unconfirmed recovery")
     print(name, json.dumps(board, separators=(",", ":")), flush=True)
     return board
 
@@ -145,7 +144,7 @@ def rejected(host, path, body, headers, code):
         raise RuntimeError(f"unexpected acceptance of {path}")
 
 
-def hardware(name, deploy):
+def hardware(name, deploy, legacy_v3=False):
     host, mac = BOARDS[name]
     report = ROOT / f".pg/check-{name}.json"
     if deploy:
@@ -156,8 +155,8 @@ def hardware(name, deploy):
             gate = json.loads((ROOT / ".pg/check-A.json").read_text())
             require(gate["sha256"] == deploy and gate["after"]["boot_id"] == status("A")["boot_id"],
                     "A has not passed this image or has since rebooted")
-        before = status(name, "3.0.0")
-        headers = p4.sign(host, "/update", image, p4.KEY, mac=mac, legacy=True)
+        before = status(name, p4.LEGACY if legacy_v3 else p4.RECOVERY)
+        headers = p4.sign(host, "/update", image, p4.KEY, mac=mac, legacy=legacy_v3)
         print("Signed OTA", name, len(image), deploy, flush=True)
         p4.request(host, "/update", image, headers)
         p4.wait_boot(host, before, "update")
@@ -202,12 +201,13 @@ def hardware(name, deploy):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--board", choices=list(BOARDS), help="run signed tests and reboot one experiment board")
-    ap.add_argument("--deploy", metavar="SHA256", help="first install this tested binary from ota_1 v3")
+    ap.add_argument("--deploy", metavar="SHA256", help="first install this tested binary from recovery on ota_1")
+    ap.add_argument("--legacy-v3", action="store_true", help="use original v3 recovery")
     ap.add_argument("command", nargs=argparse.REMAINDER)
     args = ap.parse_args()
     if args.board:
         with p4.cluster_lock():
-            hardware(args.board, args.deploy)
+            hardware(args.board, args.deploy, args.legacy_v3)
     elif args.deploy:
         ap.error("choose a board")
     else:

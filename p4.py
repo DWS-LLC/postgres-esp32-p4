@@ -16,7 +16,14 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 STATE = Path(os.environ.get("P4_STATE_DIR", "~/.local/state/postgres-esp32-p4")).expanduser()
-KEY = Path.home() / "p4-eth/private/control.key"
+KEY = Path(os.environ.get("P4_KEY", STATE / "control.key")).expanduser()
+# Keep existing operators working until they configure P4_KEY.
+if "P4_KEY" not in os.environ and "P4_STATE_DIR" not in os.environ and not KEY.exists():
+    previous = Path.home() / "p4-eth/private/control.key"
+    if previous.is_file():
+        KEY = previous
+RECOVERY = "p4-recovery-1"
+LEGACY = "3.0.0"
 IMAGE = ROOT / "build/dwsespp4.bin"
 BOOT_TIMEOUT = 110
 SQL_BYTES = 1024  # Keep the recovery CLI usable when copied on its own.
@@ -55,8 +62,15 @@ def status(host, *, timeout=30):
     return json.loads(request(host, "/status", timeout=timeout))
 
 
-def v3_spare(board):
-    return board.get("spare_slot") == "ota_1" and board.get("spare_version") == "3.0.0"
+def recovery_spare(board):
+    return board.get("spare_slot") == "ota_1" and board.get("spare_version") in (RECOVERY, LEGACY)
+
+
+def confirmed_recovery(board, *, legacy=False):
+    # Original recovery diagnostics predate the pending field.
+    return (board.get("slot") == "ota_1"
+            and board.get("version") == (LEGACY if legacy else RECOVERY)
+            and board.get("pending", False if legacy else None) is False)
 
 
 def signing_message(mac, nonce, path, length, digest, *, legacy=False):
@@ -100,10 +114,13 @@ def wait_boot(host, previous, command):
             continue
         if command in ("update", "recover") and board["slot"] == previous["slot"]:
             raise RuntimeError("Board returned to the original slot")
-        if command == "recover" and (board["slot"], board["version"]) != ("ota_1", "3.0.0"):
-            raise RuntimeError("Unexpected recovery image")
         if board.get("pending"):
             continue
+        if command == "recover" and (
+            not recovery_spare(previous) or board["slot"] != "ota_1"
+            or board["version"] != previous["spare_version"]
+        ):
+            raise RuntimeError("Unexpected recovery image")
         return board
     raise RuntimeError("Board did not return at this address. Check DHCP and serial.")
 
@@ -132,11 +149,12 @@ def execute(args):
     board = status(args.host)
     if args.mac and board["mac"] != args.mac.lower():
         raise RuntimeError("Unexpected Ethernet MAC")
-    if args.command == "update" and v3_spare(board):
-        raise RuntimeError("Update would overwrite v3. Run recover first and verify v3 on ota_1.")
+    if args.command == "update" and not confirmed_recovery(board, legacy=args.legacy_v3):
+        raise RuntimeError("Updates require confirmed recovery on ota_1. Run recover first.")
+    if args.command == "recover" and not recovery_spare(board):
+        raise RuntimeError("Missing recognized recovery image on ota_1")
     if args.legacy_v3 and (args.command not in ("update", "reboot")
-                           or (board["version"], board["slot"]) != ("3.0.0", "ota_1")
-                           or board.get("pending")):
+                           or not confirmed_recovery(board, legacy=True)):
         raise RuntimeError("Legacy signing requires confirmed recovery v3 on ota_1")
     if args.command == "sql":
         board = query(args.host, args.statement, args.key, mac=args.mac)

@@ -4,13 +4,13 @@ The standalone image calls PostgreSQL's `PostgresSingleUserMain` once in a FreeR
 
 ## Reproduce the local build
 
-This tree builds `3.0.0-pg16.13-bound`. The original performance runs used `3.0.0-pg16.13-wal`. The client, capacity and ten-minute pgbench tests below used `-bound`. Use Bash, ESP-IDF v5.5.7 with its ESP32-P4 compiler and Python environment, Python 3.11+, uv, GNU make, a native C toolchain, bison, flex, curl, shasum and OpenSSL. We used macOS on Apple silicon. Configure ESP-IDF for this shell or set `P4_IDF_ENV` to its export script. The lab default is `~/p4-eth/env.sh`.
+This tree builds `3.0.0-pg16.13-bound`. The original performance runs used `3.0.0-pg16.13-wal`. The client, capacity and ten-minute pgbench tests below used `-bound`. Use Bash, ESP-IDF v5.5.7 with its ESP32-P4 compiler and Python environment, Python 3.11+, uv, GNU make, a native C toolchain, bison, flex, curl, shasum and OpenSSL. We used macOS on Apple silicon. Configure ESP-IDF for this shell or set `P4_IDF_ENV` to its export script. For new hardware start with the [blank-board USB quickstart](../../README.md#blank-board-usb-quickstart).
 
 The firmware needs a public ECDSA P-256 control key at `main/control.pem`. For a build-only test, generate an ephemeral keypair and retain only the public half. Run this from a clean clone. **Do not deploy a throwaway key**. A device running such an image could no longer accept your signed recovery commands.
 
 ```bash
 set -eo pipefail
-export P4_IDF_ENV="$HOME/esp/esp-idf/export.sh"  # adjust for your installation
+source "$HOME/esp/esp-idf/export.sh"  # adjust for your installation
 test ! -e main/control.pem
 openssl ecparam -name prime256v1 -genkey -noout | openssl pkey -pubout > main/control.pem
 pg/full/build.sh
@@ -18,9 +18,9 @@ python3 -m unittest test_control.ClientTest
 (cd pg/full && python3 -m unittest discover -s tests)
 ```
 
-For a real board, use the public key corresponding to its already provisioned management key instead. The default host key path is `~/p4-eth/private/control.key`. Keep it outside the checkout. Export its public part with `openssl pkey -in "$HOME/p4-eth/private/control.key" -pubout > main/control.pem` before building. A lab build in GCT uses `gctd open name=pg-build job=server cmd='pg/full/build.sh'`. The build only runs local checks and does not contact a board.
+For a real board, use the persistent P-256 key in the [operator state directory](#operator-state) or set `P4_KEY` to a private file outside the checkout. To rebuild, export the matching public part with `openssl pkey -in "$P4_KEY" -pubout -out main/control.pem`. Never overwrite the key that controls an installed board.
 
-`pg/idf.sh` sources `~/p4-eth/env.sh` in Bash and changes back to this worktree. The build script performs these steps.
+`pg/full/recovery.sh` builds a separate signed management app without PostgreSQL. `pg/full/build.sh` builds the database image. Both use the active IDF shell, or you can set `P4_IDF_ENV` to the export script before running them. The build stays local and performs these steps.
 
 1. `pg/prepare.sh` checks the [PostgreSQL 16.13 release](https://ftp.postgresql.org/pub/source/v16.13/) archive against pinned SHA-256 `dc2ddbbd245c0265a689408e3d2f2f3f9ba2da96bd19318214b313cdd9797287`. It configures the original tree and prepares headers under `.pg/port`. `pg/reference.sh` builds a separate native installation, runs a host-only reference test and generates the upstream object manifests. Its disposable data directory is never flashed.
 2. `pg/idf.sh -DP4_FULL=OFF build` produces the original subset build, target ABI flags and comparison partition table. `python3 pg/full/build.py --force` compiles the standalone backend, platform adapters and RAM disk using those flags. The static library lives in `.pg/full/libserver.a`. Incremental builds track GCC header dependencies, compiler flags and response files. Use `--force` for a full recompile. The build stops if it cannot place the SQL filter in `exec_simple_query` exactly once. The release tarball, generated headers and manifest selection are version-specific.
@@ -56,7 +56,7 @@ Replace the example addresses in `boards.json` with each board’s DHCP address 
 }
 ```
 
-The hardware verifier checks the expected Ethernet MAC, base MAC, IP, device type, revision, IDF, RAM, flash and slot. Run one at a time. These commands reboot the selected device and clear its volatile tables. From a known experiment in `ota_0` the verifier first requests signed recovery, which selects the intact v3.0.0 image on `ota_1`. It also accepts an already verified v3 on `ota_1`. It uploads only the app to the inactive slot. It never writes the bootloader, partition table, provisioning images or eFuses.
+The hardware verifier checks the expected Ethernet MAC, base MAC, IP, device type, revision, IDF, RAM, flash and slot. Run one at a time. These commands reboot the selected device and clear its volatile tables. From a known experiment in `ota_0` the verifier first requests signed recovery, which selects the recovery app on `ota_1`. It also accepts a board already running the confirmed `p4-recovery-1` app. It uploads only the app to the inactive slot. It never writes the bootloader, partition table, provisioning images or eFuses.
 
 ```bash
 digest=$(cat .pg/full/verified)
@@ -65,9 +65,11 @@ python3 pg/full/verify.py --board A --deploy "$digest"
 python3 pg/full/verify.py --board B --deploy "$digest"
 ```
 
-For the one-time migration from `3.0.0-pg16.13-wal`, add `--from-legacy` to each command. This authorizes an unbound `/recover` only for that old version. The verifier uses the legacy `/update` format on v3.0.0 in `ota_1`. For the standalone `p4.py` tool, `--legacy-v3` permits an update or reboot in that recovery image. Legacy requests have no protection against forwarding to another old board with the same key. Perform the transition on a trusted LAN, then use the default signing mode. Pause coordinated writes until both boards understand the new signatures. Run `python3 pg/full/cluster.py recover` to restore managed tables.
+On boards with **original v3.0.0 recovery only**, pass `--legacy-v3` to the deployment commands. Without that flag the verifier requires MAC-bound recovery and refuses a downgrade. Never replace a working recovery slot via USB.
 
-B additionally requires the same live A boot ID as the successful A report for that digest. Before DHCP confirmation the app requires a local SELECT returning 42 as the non-superuser p4. Boot failure while pending leaves IDF rollback available. The firmware itself returns 403 to a signed update aimed at ota_1 before any flash write. A signed `./p4.py HOST recover --mac MAC` selects the preserved v3 after checking its description. Never upload directly from `ota_0` or run the destructive provisioning test. If a board needs USB, stop changes on both. An interrupted transfer requires a fresh status and slot check.
+For the one-time migration from `3.0.0-pg16.13-wal`, add `--from-legacy` alongside `--legacy-v3` to each command. This authorizes an unbound `/recover` only for that old version. The verifier uses the legacy `/update` format on v3.0.0 in `ota_1`. For the standalone `p4.py` tool, `--legacy-v3` permits an update or reboot in that recovery image. Legacy requests have no protection against forwarding to another old board with the same key. Perform the transition on a trusted LAN, then use the default signing mode. Pause coordinated writes until both boards understand the new signatures. Run `python3 pg/full/cluster.py recover` to restore managed tables.
+
+B additionally requires the same live A boot ID as the successful A report for that digest. Before DHCP confirmation the app requires a local SELECT returning 42 as the non-superuser p4. Boot failure while pending leaves IDF rollback available. The firmware itself returns 403 to a signed update aimed at ota_1 before any flash write. A signed `./p4.py HOST recover --mac MAC` selects the preserved recovery image after checking its description. Never upload directly from `ota_0` or run the destructive provisioning test. If a board needs USB, stop changes on both. An interrupted transfer requires a fresh status and slot check.
 
 The standalone management tool `p4.py` can be copied without the experiment directory. It uses Python 3 and the OpenSSL CLI. Set the IP address and Ethernet MAC for the device you intend to check. Signed commands support `--key PATH`.
 
@@ -117,7 +119,7 @@ The board returns a JSON array of ordinary results in a 64 KiB buffer. An error,
 The fast client uses the ESP-IDF Python environment on this Mac with cryptography 44.0.3. It loads the existing private key locally, signs each request in process and can reuse a connection. Successful requests carry the next one-use challenge in an HTTP header. Each request still needs a signature. The cluster client falls back to the OpenSSL CLI when cryptography is absent. Keep only one client active on each board. Reading `/challenge` returns the current nonce without changing it. Only a verified signature rotates the nonce during a boot, even if the subsequent body check fails. All hardware tools take `cluster.lock` before issuing signed commands. Use the same lock in custom scripts.
 
 ```bash
-P4PY="$HOME/.espressif/python_env/idf5.5_py3.12_env/bin/python"
+P4PY=$(command -v python3)
 (
   cd pg/full
   "$P4PY" - <<'PY'
@@ -163,14 +165,14 @@ At 400 entries the next write compacts the journal before proceeding. Use `pytho
 
 The tuned build uses an independent generated sdkconfig from sdkconfig.defaults plus speed.defaults. It executes instructions and reads constants from PSRAM, doubles L2 to 256 KiB and optimizes frequently executed translation units at -O2 with computed-goto expression dispatch. It disables statistics collection and process-title updates, and uses a low random page cost for the RAM filesystem. Keep the clock, partition layout and v3 bootloader unchanged. The ROM and IDF startup copy trade about 7.8 MB of free PSRAM for faster instruction access.
 
-Run these from the worktree root with both standalone images verified, in GCT jobs in sequence. Never overlap jobs using the same node's signing challenge. The local and network tests create and remove their own benchmark relations. The replicated test commits sample keys and cleanup through the real coordinator. It requires 256 unused keys and ten free journal entries. The longer read test runs for 30 seconds each on prepared lookups and full table scans.
+Run these from the worktree root with both standalone images verified, one command at a time. Never overlap jobs using the same node's signing challenge. The local and network tests create and remove their own benchmark relations. The replicated test commits sample keys and cleanup through the real coordinator. It requires 256 unused keys and ten free journal entries. The longer read test runs for 30 seconds each on prepared lookups and full table scans.
 
 ```sh
 python3 pg/full/battery.py A
 python3 pg/full/battery.py B
 python3 pg/full/timing.py
 python3 pg/full/pair.py
-P4PY="$HOME/.espressif/python_env/idf5.5_py3.12_env/bin/python"
+P4PY=$(command -v python3)
 "$P4PY" pg/full/traffic.py
 "$P4PY" pg/full/replicated.py
 "$P4PY" pg/full/traffic.py --long
@@ -200,7 +202,7 @@ The native reference builds stock PostgreSQL from the same verified tarball. It 
 We used the IDF Python environment with `cryptography` on both `-bound` boards. Run each command from the root, one at a time. These tools acquire the same exclusive lock as the coordinator. They check the boot IDs, guard memory, reconcile the managed data, and use disposable tables.
 
 ```sh
-P4PY="$HOME/.espressif/python_env/idf5.5_py3.12_env/bin/python"
+P4PY=$(command -v python3)
 "$P4PY" pg/full/capacity.py stream --seconds 5 --rounds 3
 "$P4PY" pg/full/capacity.py clients --seconds 5
 "$P4PY" pg/full/capacity.py queue --seconds 5
@@ -218,10 +220,10 @@ Compare `.pg/full/capacity-TEST.json` with the corresponding file under [results
 
 ### Stock pgbench through a private adapter
 
-Run `pg/prepare.sh` and `pg/full/native.sh` to install the pinned native PostgreSQL 16.13 tools. The latter also runs the separate Mac benchmarks. On a Mac with the two boards configured, invoke the comparison in a GCT pane.
+Run `pg/prepare.sh` and `pg/full/native.sh` to install the pinned native PostgreSQL 16.13 tools. The latter also runs the separate Mac benchmarks. On a Mac with the two boards configured, invoke the comparison from the repository root.
 
 ```sh
-gctd open name=p4-pgbench job=server cmd='"$HOME/.espressif/python_env/idf5.5_py3.12_env/bin/python" -u pg/full/pgbench_wire.py --seconds 600'
+python3 -u pg/full/pgbench_wire.py --seconds 600
 ```
 
 [pgbench_wire.py](pgbench_wire.py) starts a separate stock `pgbench` process for each board. Each uses `-n -M simple -j 2 -c 100 -T 600 --random-seed=10901 -f work.sql` after a two-second warmup. The two workloads run independently. The timer covers the response to the last outstanding transaction and excludes initial connection setup. A short trial can spend longer draining the mixed queue than admitting work.
@@ -231,6 +233,12 @@ The adapter accepts only the simple frontend messages needed for these two scrip
 Both databases start with 16,000 accounts, ten tellers and one branch. The account table includes an 84-character filler and uses fillfactor 80. The loader requires a primary-key index scan. A stores the account ID as its initial balance so the host can verify every random read. The adapter waits 1 ms to group up to 100 literal SELECTs in one signed message. Each executes in its own transaction. B starts at zero. The adapter holds the backend for one writer from BEGIN through COMMIT. Each of the seven commands requires a separate signed round trip. The host checks every balance read, history count, sums of account IDs and deltas, and final account, branch and teller totals. This test exercises local transactions on B, without replication.
 
 The [recorded run](../../results/capacity/pgbench.json) includes counts, mean latency, TPS, disk use and die temperature samples. The [RDS baseline](https://aws.amazon.com/blogs/database/performance-impact-of-idle-postgresql-connections/) used the built-in pgbench workloads at scale 1,000, before AWS added idle connections. We matched the client count, thread count, query mode and target duration. The custom scripts reduce the key ranges, and the P4s have volatile storage, a different transport and a single backend. We did not run a matching RDS instance.
+
+### Matched native read test
+
+After `pg/full/native.sh`, run `python3 pg/full/mac_read.py --seconds 600` on the Mac. It uses the exact read script in `pgbench_wire.py`, 16,000 accounts, the same random seed, 100 clients, two threads, simple queries and a two-second warmup. It starts an isolated PostgreSQL process with a private Unix socket, 128 MiB of shared buffers, fsync off and autovacuum off. The client opens 100 database sessions directly. On the P4 those connections end at the host adapter, which groups up to 100 reads per request.
+
+Compare `.pg/full/native-read-600.json` with the [recorded run](../../results/capacity/native-read.json). The heap and index read counters are differences from the end of warmup. Zero reads means PostgreSQL served requests for those relations from shared buffers. The Mac result counts pgbench completions. The P4 adapter additionally checks every balance. The native script never contacts the boards.
 
 ### NYC flight records
 

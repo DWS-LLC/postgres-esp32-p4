@@ -1,7 +1,9 @@
 #include <sys/param.h>
 #include <string.h>
 #include "board.h"
+#ifndef P4_RECOVERY
 #include "p4pg.h"
+#endif
 #include "esp_app_desc.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -17,6 +19,7 @@
 enum { SHA_BYTES = 32, NONCE_BYTES = 16, CHUNK_BYTES = 4096 };
 static const char UPDATE[] = "/update";
 static const char REBOOT[] = "/reboot";
+#ifndef P4_RECOVERY
 static const char SQL[] = "/sql";
 #ifdef P4_SQL_BATCH
 #include "esp_heap_caps.h"
@@ -26,6 +29,7 @@ static const char SQL[] = "/sql";
 static const char BATCH[] = "/batch";
 #endif
 static const char RECOVER[] = "/recover";
+#endif
 static char local_mac[18];
 static char nonce[2 * NONCE_BYTES + 1];
 static mbedtls_pk_context key;
@@ -108,7 +112,8 @@ static esp_err_t reboot(httpd_req_t *req)
     return restart(req);
 }
 
-// Select the preserved v3 image. esp_ota_set_boot_partition validates it.
+#ifndef P4_RECOVERY
+// Only select a recognized recovery build. IDF validates the image itself.
 static esp_err_t recover(httpd_req_t *req)
 {
     if (req->content_len || !authorized(req, RECOVER, "")) {
@@ -118,9 +123,10 @@ static esp_err_t recover(httpd_req_t *req)
     esp_app_desc_t desc;
     if (!spare || strcmp(spare->label, "ota_1") ||
         esp_ota_get_partition_description(spare, &desc) != ESP_OK ||
-        strcmp(desc.project_name, "dwsespp4") || strcmp(desc.version, "3.0.0") ||
+        strcmp(desc.project_name, "dwsespp4") ||
+        (strcmp(desc.version, "p4-recovery-1") && strcmp(desc.version, "3.0.0")) ||
         esp_ota_set_boot_partition(spare) != ESP_OK) {
-        return reject(req, HTTPD_400_BAD_REQUEST, "No valid v3 recovery image");
+        return reject(req, HTTPD_400_BAD_REQUEST, "No valid recovery image");
     }
     return restart(req);
 }
@@ -199,6 +205,8 @@ static esp_err_t query(httpd_req_t *req)
     return sent;
 }
 
+#endif
+
 static esp_err_t stream_image(httpd_req_t *req, esp_ota_handle_t handle, const char *expected)
 {
     // HTTPD dispatches on a single task. Keep the buffer off its stack.
@@ -237,6 +245,11 @@ static esp_err_t update(httpd_req_t *req)
     }
 
     const esp_partition_t *next = esp_ota_get_next_update_partition(NULL);
+    esp_ota_img_states_t state;
+    if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
+        state == ESP_OTA_IMG_PENDING_VERIFY) {
+        return reject(req, HTTPD_403_FORBIDDEN, "Pending confirmation");
+    }
     // Never erase the recovery slot, even for a validly signed request.
     if (next &&
         (next->subtype != ESP_PARTITION_SUBTYPE_APP_OTA_0 || strcmp(next->label, "ota_0"))) {
@@ -291,11 +304,13 @@ void control_start(void)
         {.uri = "/challenge", .method = HTTP_GET, .handler = challenge},
         {.uri = REBOOT, .method = HTTP_POST, .handler = reboot},
         {.uri = UPDATE, .method = HTTP_POST, .handler = update},
+#ifndef P4_RECOVERY
         {.uri = SQL, .method = HTTP_POST, .handler = query},
 #ifdef P4_SQL_BATCH
         {.uri = BATCH, .method = HTTP_POST, .handler = query, .user_ctx = (void *)BATCH},
 #endif
         {.uri = RECOVER, .method = HTTP_POST, .handler = recover},
+#endif
     };
     for (size_t i = 0; i < sizeof(routes) / sizeof(routes[0]); ++i) {
         ESP_ERROR_CHECK(httpd_register_uri_handler(server, &routes[i]));

@@ -35,6 +35,17 @@ class PublishedMeasurements(unittest.TestCase):
         self.assertLessEqual(read["transactions"], read["requests"] * wire.CLIENTS)
         self.assertEqual(mixed["requests"], mixed["transactions"] * len(wire.MIXED))
 
+    def test_native_read_uses_matching_resident_data(self):
+        board = self.report("pgbench")
+        native = self.report("native-read")
+        self.assertEqual(native["accounts"], board["accounts"])
+        for key in ("clients", "threads", "duration_target_s", "failed"):
+            self.assertEqual(native[key], board["nodes"]["A"][key])
+        self.assertEqual(native["query_mode"], "simple")
+        self.assertEqual(native["account_heap_reads"] + native["account_index_reads"], 0)
+        self.assertEqual(native["account_heap_hits"], native["transactions"])
+        self.assertGreaterEqual(native["account_index_hits"], native["transactions"])
+
     def test_rates_use_completed_work_over_wall_time(self):
         for row in self.report("queue")["results"]:
             self.assertAlmostEqual(row["verified"] / row["seconds"], row["reads_s"])

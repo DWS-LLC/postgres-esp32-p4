@@ -7,5 +7,6 @@ __pycache__/
 .pg/
 build-full/
 build-fast/
+build-recovery/
 
 main/control.pem

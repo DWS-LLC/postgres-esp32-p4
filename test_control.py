@@ -32,7 +32,7 @@ class ClientTest(unittest.TestCase):
         board = {"mac": MAC, "spare_slot": "ota_1", "spare_version": "3.0.0"}
         with patch.object(sys, "argv", ["p4.py", "board", "update", "--mac", MAC]), \
              patch.object(p4, "status", return_value=board), patch.object(p4, "sign") as sign:
-            with self.assertRaisesRegex(RuntimeError, "overwrite v3"):
+            with self.assertRaisesRegex(RuntimeError, "confirmed recovery"):
                 p4.main()
             sign.assert_not_called()
 
@@ -78,8 +78,8 @@ class ControlTest(unittest.TestCase):
 
     def test_reject_modified_image(self):
         before = p4.status(HOST)
-        if p4.v3_spare(before):
-            self.skipTest("Modified upload would damage the v3 recovery slot")
+        if not p4.confirmed_recovery(before):
+            self.skipTest("Only test a dedicated provisioning board in recovery")
         data = p4.IMAGE.read_bytes()[:4096]
         mac = os.environ["P4_TEST_MAC"].lower()
         self.assertEqual(before["mac"], mac)

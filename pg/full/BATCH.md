@@ -15,7 +15,7 @@ At 32 prepared reads per signed request, two independent clients sustained **2,3
 To inspect the selection of functions, run the following after a local build.
 
 ```sh
-gctd open name=pg-profile job=server cmd='uv run --no-project --with unicorn==2.1.4 python pg/full/hotspots.py'
+uv run --no-project --with unicorn==2.1.4 python pg/full/hotspots.py
 ```
 
 The profiler counts RV32 basic block bytes during 75 select-only, 14 simple-update and 15 TPC-B-like transactions under Unicorn. It ranks functions by this count divided by function size plus 16 bytes, considers those with at least 8,500 executed bytes and fits sections into a 38 KiB budget. The count changed from 34,358,272 to 32,875,926. These are software counts without hardware cache or timing information. The old profile informed the 195 names pinned in `iram.txt`. The script writes a new `hotspots.tsv` and `iram.suggested` under `.pg/full`. The linked map and hardware tests determine the cost of a placement. The script leaves the build list alone.

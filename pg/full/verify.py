@@ -59,7 +59,7 @@ def healthy(name, *, timeout=30):
     )
     require(
         b["slot"] == "ota_0"
-        and p4.v3_spare(b)
+        and p4.recovery_spare(b)
         and not b["pending"]
         and b["pg"]["ready"]
         and b["pg"]["upstream"] == "16.13"
@@ -263,7 +263,7 @@ def local():
     print("PASS RV32", len(tests), "application", IMAGE.stat().st_size, sha)
 
 
-def deploy(name, sha, from_legacy=False):
+def deploy(name, sha, from_legacy=False, legacy_v3=False):
     require(sha == digest() == (OUT / "verified").read_text(), "unverified image")
     if name == "B":
         a = json.loads((OUT / "A.json").read_text())
@@ -274,13 +274,15 @@ def deploy(name, sha, from_legacy=False):
     b = p4.status(host)
     if (b["version"] == PREVIOUS) != from_legacy:
         raise RuntimeError("--from-legacy is required only for the pre-binding -wal firmware")
+    recovery = p4.LEGACY if legacy_v3 else p4.RECOVERY
     if b["version"] in (check.VERSION, PREVIOUS, VERSION):
         prev = (
             check.status(name)
             if b["version"] == check.VERSION
             else live(name, version=b["version"])
         )
-        print("Recovering v3", name, prev["boot_id"], flush=True)
+        require(prev["spare_version"] == recovery, "unexpected recovery, check --legacy-v3")
+        print("Selecting recovery", name, prev["boot_id"], flush=True)
         p4.request(
             host,
             "/recover",
@@ -288,20 +290,19 @@ def deploy(name, sha, from_legacy=False):
             p4.sign(host, "/recover", b"", p4.KEY, mac=mac, legacy=from_legacy),
         )
         p4.wait_boot(host, prev, "recover")
-    before = check.status(name, "3.0.0")
-    require(not before.get("pending"), "v3 pending")
+    before = check.status(name, recovery)
     image = IMAGE.read_bytes()
     require(hashlib.sha256(image).hexdigest() == sha, "file changed")
     print("Signed OTA", name, sha, len(image), flush=True)
     p4.request(
-        host, "/update", image, p4.sign(host, "/update", image, p4.KEY, mac=mac, legacy=True)
+        host, "/update", image, p4.sign(host, "/update", image, p4.KEY, mac=mac, legacy=legacy_v3)
     )
     p4.wait_boot(host, before, "update")
     return before
 
 
-def hardware(name, sha, from_legacy=False):
-    before = deploy(name, sha, from_legacy) if sha else None
+def hardware(name, sha, from_legacy=False, legacy_v3=False):
+    before = deploy(name, sha, from_legacy, legacy_v3) if sha else None
     verify_running(name, sha, before)
 
 
@@ -457,17 +458,18 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--board", choices=list(BOARDS))
     p.add_argument("--deploy")
+    p.add_argument("--legacy-v3", action="store_true", help="allow original v3 recovery only")
     p.add_argument(
         "--from-legacy",
         action="store_true",
         help="allow one unbound /recover from the previous -wal build",
     )
     args = p.parse_args()
-    if args.from_legacy and not args.deploy:
-        p.error("--from-legacy requires --deploy")
+    if (args.from_legacy or args.legacy_v3) and not args.deploy:
+        p.error("legacy flags require --deploy")
     if args.board:
         with hardware_lock():
-            hardware(args.board, args.deploy, args.from_legacy)
+            hardware(args.board, args.deploy, args.from_legacy, args.legacy_v3)
     elif args.deploy:
         p.error("choose board")
     else:

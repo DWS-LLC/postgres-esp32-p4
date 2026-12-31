@@ -43,7 +43,7 @@ The grouped result is `[["in",42],["out",15]]`. Board B uses `"$P4_B_IP"` and `"
 
 ## Reproduce locally
 
-From the repository root on the build Mac, use Bash, Xcode command-line tools, Perl, GNU Make, Python 3, ESP-IDF v5.5.7 and its ESP32-P4 toolchain. The optional emulator uses uv. The IDF wrapper sources `~/p4-eth/env.sh` in Bash and returns to the worktree before invoking `idf.py`. The download and all generated source, test logs and object files are ignored by Git.
+From the repository root on the build Mac, use Bash, Xcode command-line tools, Perl, GNU Make, Python 3, ESP-IDF v5.5.7 and its ESP32-P4 toolchain. The optional emulator uses uv. Activate the ESP-IDF shell or set `P4_IDF_ENV` to its export script. The download and all generated source, test logs and object files are ignored by Git.
 
 ```bash
 pg/prepare.sh
@@ -72,18 +72,18 @@ The reference creates a disposable cluster under `.pg/reference/pgsql`, with no 
 
 ## Signed recovery and deployment
 
-Configure [operator state](full/README.md#operator-state) first. The current subset build uses `3.0.0-pg16.13-sub` and requires signatures bound to the expected Ethernet MAC. The original v3 recovery image keeps its legacy format.
+Configure [operator state](full/README.md#operator-state) first. The current subset build uses `3.0.0-pg16.13-sub` and requires signatures bound to the expected Ethernet MAC. For a new board, see the [USB quickstart](../README.md#blank-board-usb-quickstart). On existing boards with the original v3 recovery image only, add `--legacy-v3` to deployment commands.
 
-The tested partition layout has two 8 MiB OTA slots and no database partition. Preserve the installed v3 image in `ota_1`. Bootloader, partition and OTA provisioning binaries produced by IDF are never sent. Avoid serial flashing and the modified-upload provisioning test.
+The tested partition layout has two 8 MiB OTA slots and no database partition. Preserve the installed recovery image in `ota_1`. Bootloader, partition and OTA provisioning binaries produced by IDF are never sent. Avoid serial flashing and the modified-upload provisioning test.
 
-To return an experiment board to v3, the signed `./p4.py HOST recover --mac MAC` selects the existing `ota_1` with ESP-IDF's boot partition API after checking project and version. This reboots and clears all volatile rows. Verify the MAC, new boot ID, version 3.0.0, slot and DHCP address. The signed recovery path was implemented but was not invoked in the recorded run. If a board fails to return or USB is needed, stop board changes. Do not try another upload to the other slot.
+To return an experiment board to recovery, the signed `./p4.py HOST recover --mac MAC` selects the existing `ota_1` with ESP-IDF's boot partition API after checking project and version. This reboots and clears all volatile rows. Verify the MAC, new boot ID, recovery version, slot and DHCP address. The signed recovery path was implemented but was not invoked in the recorded run. If a board fails to return or USB is needed, stop board changes. Do not try another upload to the other slot.
 
-Only when starting from confirmed v3 on `ota_1`, after local checks, the following commands install and verify the tested application. They **change firmware and reboot**. Use the digest of the binary just tested. Run A first and inspect its results before B.
+Only when starting from confirmed recovery on `ota_1`, after local checks, the following commands install and verify the tested application. They **change firmware and reboot**. Use the digest of the binary just tested. Run A first and inspect its results before B.
 
 ```bash
 digest=$(shasum -a 256 build/dwsespp4.bin | cut -d' ' -f1)
 python3 pg/check.py --board A --deploy "$digest"
-# After A passes, with B still on v3
+# After A passes, with B still in recovery
 python3 pg/check.py --board B --deploy "$digest"
 ```
 
