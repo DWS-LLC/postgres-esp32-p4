@@ -9,7 +9,7 @@ from threading import Barrier
 
 from client import Client
 from p4limits import BATCH_COUNT
-from verify import BOARDS, OUT, live, require
+from verify import BOARDS, hardware_lock, cleanup_all, OUT, live, require
 
 
 def run(long=False, sweep=False):
@@ -22,6 +22,7 @@ def run(long=False, sweep=False):
     clients = {name: Client(name, keep=True) for name in BOARDS}
     boot = {name: live(name)["boot_id"] for name in BOARDS}
     created = []
+    prepared = set()
     table = "traffic_" + secrets.token_hex(4)
     results = []
     try:
@@ -35,6 +36,7 @@ def run(long=False, sweep=False):
                     f"PREPARE {table}(int) AS SELECT v FROM {table} WHERE id=$1",
                 ]
             )
+            prepared.add(name)
             require(client.query(f"EXECUTE {table}(73)")["rows"] == [[5329]], "warmup")
         with ThreadPoolExecutor(max_workers=2) as workers:
             for label, width, per_query in workloads:
@@ -106,13 +108,20 @@ def run(long=False, sweep=False):
                     flush=True,
                 )
     finally:
-        for name in created:
+
+        def cleanup(name):
             client = clients[name]
-            client.close()
-            if live(name)["boot_id"] == boot[name]:
-                client.query(f"DROP TABLE {table}")
-                client.query(f"DEALLOCATE {table}")
-            client.close()
+            try:
+                client.close()
+                if name in created:
+                    require(live(name)["boot_id"] == boot[name], "reset")
+                    client.query(f"DROP TABLE {table}")
+                    if name in prepared:
+                        client.query(f"DEALLOCATE {table}")
+            finally:
+                client.close()
+
+        cleanup_all(clients, cleanup)
     for n in BOARDS:
         require(live(n)["boot_id"] == boot[n], "reset")
     path = OUT / ("sweep.json" if sweep else "traffic-long.json" if long else "traffic.json")
@@ -126,4 +135,6 @@ if __name__ == "__main__":
         "--long", action="store_true", help="30 seconds each of point batches and full scans"
     )
     parser.add_argument("--sweep", action="store_true", help="1 to 128 statements per signature")
-    run(**vars(parser.parse_args()))
+    args = parser.parse_args()
+    with hardware_lock():
+        run(**vars(args))

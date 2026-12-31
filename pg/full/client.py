@@ -8,7 +8,7 @@ import time
 from statistics import median
 
 import p4limits as L
-from verify import BOARDS, live, p4, require
+from verify import BOARDS, hardware_lock, live, p4, require
 
 
 class Client:
@@ -17,9 +17,9 @@ class Client:
         from cryptography.hazmat.primitives.asymmetric import ec
 
         self.name = name
-        self.host = BOARDS[name][0]
+        self.host, self.mac = BOARDS[name]
         self.keep = keep
-        self.conn = http.client.HTTPConnection(self.host, timeout=6)
+        self.conn = http.client.HTTPConnection(self.host, timeout=L.CLIENT_TIMEOUT_MS / 1000)
         self._key = serialization.load_pem_private_key(p4.KEY.read_bytes(), password=None)
         self._signing = ec.ECDSA(hashes.SHA256())
         self.last = None
@@ -31,7 +31,7 @@ class Client:
 
     def request(self, path, body=None, headers=None):
         if not self.keep:
-            return p4.request(self.host, path, body, headers, timeout=6)
+            return p4.request(self.host, path, body, headers, timeout=L.CLIENT_TIMEOUT_MS / 1000)
         try:
             self.conn.request("GET" if body is None else "POST", path, body, headers or {})
             response = self.conn.getresponse()
@@ -58,9 +58,8 @@ class Client:
         nonce = self.next_nonce or self.request("/challenge").decode("ascii")
         self.next_nonce = None
         challenged = time.perf_counter_ns()
-        require(len(nonce) == 32 and len(bytes.fromhex(nonce)) == 16, "invalid challenge")
         digest = hashlib.sha256(body).hexdigest()
-        message = f"{nonce}\n{path}\n{len(body)}\n{digest}".encode()
+        message = p4.signing_message(self.mac, nonce, path, len(body), digest)
         signature = self._key.sign(message, self._signing)
         headers = {"X-Signature": base64.b64encode(signature).decode(), "X-SHA256": digest}
         signed = time.perf_counter_ns()
@@ -102,25 +101,26 @@ def batches(commands):
 
 
 if __name__ == "__main__":
-    for name in BOARDS:
-        first = live(name)
-        for keep in [False, True]:
-            client = Client(name, keep=keep)
-            samples = []
-            try:
-                for i in range(21):
-                    require(
-                        client.query(f"SELECT 6*7+{i}")["rows"] == [[42 + i]],
-                        "incorrect signed read",
+    with hardware_lock():
+        for name in BOARDS:
+            first = live(name)
+            for keep in [False, True]:
+                client = Client(name, keep=keep)
+                samples = []
+                try:
+                    for i in range(21):
+                        require(
+                            client.query(f"SELECT 6*7+{i}")["rows"] == [[42 + i]],
+                            "incorrect signed read",
+                        )
+                        samples.append(client.last)
+                    print(
+                        name,
+                        keep,
+                        "median us challenge, sign, post, total",
+                        [round(median(col)) for col in zip(*samples[1:])],
+                        flush=True,
                     )
-                    samples.append(client.last)
-                print(
-                    name,
-                    keep,
-                    "median us challenge, sign, post, total",
-                    [round(median(col)) for col in zip(*samples[1:])],
-                    flush=True,
-                )
-            finally:
-                client.close()
-        require(live(name)["boot_id"] == first["boot_id"], "reset")
+                finally:
+                    client.close()
+            require(live(name)["boot_id"] == first["boot_id"], "reset")

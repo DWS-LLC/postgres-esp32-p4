@@ -43,18 +43,23 @@ static void got_ip(void *ctx, esp_event_base_t base, int32_t id, void *data)
     }
 }
 
+void network_mac(char out[18])
+{
+    uint8_t mac[6];
+    ESP_ERROR_CHECK(esp_eth_ioctl(eth, ETH_CMD_G_MAC_ADDR, mac));
+    snprintf(out, 18, MACSTR, MAC2STR(mac));
+}
+
 void network_info(cJSON *root)
 {
     esp_netif_ip_info_t ip = {0};
     esp_netif_dns_info_t dns = {0};
-    uint8_t mac[6];
     char buf[24];
-    ESP_ERROR_CHECK(esp_eth_ioctl(eth, ETH_CMD_G_MAC_ADDR, mac));
     esp_netif_get_ip_info(net, &ip);
     esp_netif_get_dns_info(net, ESP_NETIF_DNS_MAIN, &dns);
 
     cJSON_AddStringToObject(root, "hostname", hostname);
-    snprintf(buf, sizeof(buf), MACSTR, MAC2STR(mac));
+    network_mac(buf);
     cJSON_AddStringToObject(root, "mac", buf);
     cJSON_AddStringToObject(root, "ip", esp_ip4addr_ntoa(&ip.ip, buf, sizeof(buf)));
     cJSON_AddStringToObject(root, "mask", esp_ip4addr_ntoa(&ip.netmask, buf, sizeof(buf)));

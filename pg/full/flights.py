@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import fcntl
 import hashlib
 import json
 import os
@@ -18,7 +17,7 @@ from contextlib import ExitStack
 import p4limits as L
 from client import Client, batches
 from sustain import sample
-from verify import BOARDS, OUT, ROOT, live, require
+from verify import BOARDS, hardware_lock, OUT, ROOT, live, require
 
 CACHE = ROOT / ".pg/flights"
 URL = "https://vincentarelbundock.github.io/Rdatasets/csv/nycflights13/"
@@ -299,8 +298,7 @@ def run(host_only):
     if host_only:
         return
     OUT.mkdir(parents=True, exist_ok=True)
-    with (OUT / "cluster.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with hardware_lock():
         nodes = experiment(tables, expected, False)
         split = experiment(tables, expected, True)
     report = {

@@ -1,6 +1,5 @@
 """Replay 400 full-sized key transactions into isolated relations without manual checkpoints."""
 
-import fcntl
 import json
 import secrets
 import time
@@ -73,8 +72,7 @@ def test(n):
 
 
 if __name__ == "__main__":
-    with (c.OUT / "cluster.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with c.hardware_lock():
         with ThreadPoolExecutor(max_workers=2) as pool:
             data = dict(zip(c.BOARDS, pool.map(test, c.BOARDS)))
         (c.OUT / "replay.json").write_text(json.dumps(data, indent=2))

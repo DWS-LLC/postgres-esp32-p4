@@ -26,6 +26,7 @@ static const char SQL[] = "/sql";
 static const char BATCH[] = "/batch";
 #endif
 static const char RECOVER[] = "/recover";
+static char local_mac[18];
 static char nonce[2 * NONCE_BYTES + 1];
 static mbedtls_pk_context key;
 extern const unsigned char public_key[] asm("_binary_control_pem_start");
@@ -75,8 +76,8 @@ static bool authorized(httpd_req_t *req, const char *path, const char *digest)
     }
 
     char message[160];
-    int n = snprintf(message, sizeof(message), "%s\n%s\n%zu\n%s", nonce, path, req->content_len,
-                     digest);
+    int n = snprintf(message, sizeof(message), "%s\n%s\n%s\n%zu\n%s", local_mac, nonce, path,
+                     req->content_len, digest);
     if (n < 0 || n >= sizeof(message) || mbedtls_sha256((uint8_t *)message, n, hash, 0) ||
         mbedtls_pk_verify(&key, MBEDTLS_MD_SHA256, hash, sizeof(hash), sig, len)) {
         return false;
@@ -271,6 +272,7 @@ static esp_err_t no_delay(httpd_handle_t server, int fd)
 
 void control_start(void)
 {
+    network_mac(local_mac);
     mbedtls_pk_init(&key);
     ESP_ERROR_CHECK(mbedtls_pk_parse_public_key(&key, public_key, strlen((char *)public_key) + 1));
     rotate_nonce();

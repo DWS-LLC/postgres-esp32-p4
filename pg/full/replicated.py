@@ -1,6 +1,5 @@
 """Time verified two-phase writes including the coordinator and journal."""
 
-import fcntl
 import json
 from time import monotonic_ns
 
@@ -41,6 +40,5 @@ def run():
 
 
 if __name__ == "__main__":
-    with (c.OUT / "cluster.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with c.hardware_lock():
         run()

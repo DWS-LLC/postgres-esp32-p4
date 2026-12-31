@@ -12,13 +12,13 @@ sys.path.insert(0, str(ROOT))
 import p4
 
 # Identity checks always use the operator's own untracked inventory.
-inventory = ROOT / ".pg/boards.json"
+inventory = p4.STATE / "boards.json"
 BOARDS = json.loads(inventory.read_text()) if inventory.is_file() else {
     "A": ("unconfigured-a.invalid", ""),
     "B": ("unconfigured-b.invalid", ""),
 }
 if tuple(sorted(BOARDS)) != ("A", "B"):
-    raise ValueError("Expected two boards named A and B in .pg/boards.json")
+    raise ValueError("Expected two boards named A and B in the state directory boards.json")
 BOARDS = {name: tuple(BOARDS[name]) for name in ("A","B")}
 if inventory.is_file():
     import ipaddress
@@ -26,10 +26,10 @@ if inventory.is_file():
     for ip, mac in BOARDS.values():
         ipaddress.IPv4Address(ip)
         if not re.fullmatch(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}", mac):
-            raise ValueError("Use lowercase Ethernet MACs in .pg/boards.json")
+            raise ValueError("Use lowercase Ethernet MACs in the state directory boards.json")
     if any(len(set(pair))!=2 for pair in zip(*BOARDS.values())):
         raise ValueError("Board addresses and MACs must be distinct")
-VERSION = "3.0.0-pg16.13"
+VERSION = "3.0.0-pg16.13-sub"
 
 
 def require(ok, message):
@@ -146,7 +146,7 @@ def rejected(host, path, body, headers, code):
 
 
 def hardware(name, deploy):
-    host, _ = BOARDS[name]
+    host, mac = BOARDS[name]
     report = ROOT / f".pg/check-{name}.json"
     if deploy:
         image = p4.IMAGE.read_bytes()
@@ -157,17 +157,17 @@ def hardware(name, deploy):
             require(gate["sha256"] == deploy and gate["after"]["boot_id"] == status("A")["boot_id"],
                     "A has not passed this image or has since rebooted")
         before = status(name, "3.0.0")
-        headers = p4.sign(host, "/update", image, p4.KEY)
+        headers = p4.sign(host, "/update", image, p4.KEY, mac=mac, legacy=True)
         print("Signed OTA", name, len(image), deploy, flush=True)
         p4.request(host, "/update", image, headers)
         p4.wait_boot(host, before, "update")
     first = status(name)
-    query = lambda sql: p4.query(host, sql)
+    query = lambda sql: p4.query(host, sql, mac=mac)
     # No authorized /update in rejection tests. Keep the spare slot intact.
     for path in ("/update", "/reboot", "/sql", "/recover"):
         rejected(host, path, b"", {}, 403)
     body = b"SELECT 6*7"
-    headers = p4.sign(host, "/sql", body, p4.KEY)
+    headers = p4.sign(host, "/sql", body, p4.KEY, mac=mac)
     rejected(host, "/sql", b"SELECT 6*8", headers, 400)
     rejected(host, "/sql", body, headers, 403)
     require(p4.status(host)["pg"]["queries"] == first["pg"]["queries"], "rejected SQL executed")
@@ -177,7 +177,7 @@ def hardware(name, deploy):
     require(tested["boot_id"] == first["boot_id"] and tested["pg"]["pages"] >= 4,
             "unexpected reset or page count")
     print("Signed reboot", name, flush=True)
-    p4.request(host, "/reboot", b"", p4.sign(host, "/reboot", b"", p4.KEY))
+    p4.request(host, "/reboot", b"", p4.sign(host, "/reboot", b"", p4.KEY, mac=mac))
     p4.wait_boot(host, tested, "reboot")
     fresh = status(name)
     require(fresh["boot_id"] != tested["boot_id"] and fresh["pg"]["pages"] == 0, "reboot check")
@@ -206,7 +206,8 @@ if __name__ == "__main__":
     ap.add_argument("command", nargs=argparse.REMAINDER)
     args = ap.parse_args()
     if args.board:
-        hardware(args.board, args.deploy)
+        with p4.cluster_lock():
+            hardware(args.board, args.deploy)
     elif args.deploy:
         ap.error("choose a board")
     else:

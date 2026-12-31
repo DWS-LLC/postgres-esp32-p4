@@ -4,7 +4,7 @@ import json
 import secrets
 from statistics import median
 
-from verify import BOARDS, OUT, live, p4, require
+from verify import BOARDS, hardware_lock, OUT, live, p4, require
 
 
 def run(name):
@@ -14,7 +14,7 @@ def run(name):
     host = BOARDS[name][0]
 
     def query(stmt):
-        return p4.query(host, stmt)
+        return p4.query(host, stmt, mac=BOARDS[name][1])
 
     times = []
 
@@ -39,5 +39,6 @@ def run(name):
 
 
 if __name__ == "__main__":
-    for name in BOARDS:
-        run(name)
+    with hardware_lock():
+        for name in BOARDS:
+            run(name)

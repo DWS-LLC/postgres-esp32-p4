@@ -1,5 +1,6 @@
 """Wire limits mirrored in the C headers, plus coordinator budgets."""
 
+CLIENT_TIMEOUT_MS = 6000  # Checked against pg/p4pg.h by test_wire_settings.
 SQL_BYTES = 1024
 BATCH_BYTES = 8192
 BATCH_COUNT = 128

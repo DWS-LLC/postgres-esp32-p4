@@ -240,10 +240,16 @@ static int transfer(int fd, void *buf, unsigned len, int off, int write_op)
         if ((h->flags & O_ACCMODE) == O_RDONLY) {
             return FAIL(EBADF);
         }
+        if (!len) {
+            return 0;
+        }
         if (off + len > n->size && resize(n, off + len) < 0) {
             return -1;
         }
     } else {
+        if ((h->flags & O_ACCMODE) == O_WRONLY) {
+            return FAIL(EBADF);
+        }
         if (off >= n->size) {
             return 0;
         }
@@ -341,6 +347,9 @@ int ram_lseek(int fd, int off, int whence)
     if (whence == SEEK_CUR) {
         pos += h->pos;
     }
+    if (whence != SEEK_SET && whence != SEEK_CUR && whence != SEEK_END) {
+        return FAIL(EINVAL);
+    }
     if (pos < 0 || pos > INT32_MAX) {
         return FAIL(EINVAL);
     }
@@ -349,12 +358,18 @@ int ram_lseek(int fd, int off, int whence)
 }
 int ram_ftruncate(int fd, int size)
 {
-    return fd >= 3 && fd < FDS && handles[fd].node ? resize(handles[fd].node, size) : FAIL(EBADF);
+    if (fd < 3 || fd >= FDS || !handles[fd].node) {
+        return FAIL(EBADF);
+    }
+    if (size < 0 || (handles[fd].flags & O_ACCMODE) == O_RDONLY) {
+        return FAIL(EINVAL);
+    }
+    return resize(handles[fd].node, size);
 }
 int ram_truncate(const char *path, int size)
 {
     Node *n = lookup(path, 0);
-    return n ? resize(n, size) : -1;
+    return n ? (size < 0 ? FAIL(EINVAL) : resize(n, size)) : -1;
 }
 int ram_unlink(const char *path)
 {
@@ -414,7 +429,7 @@ int ram_stat(const char *p, struct stat *s)
 }
 int ram_fstat(int fd, struct stat *s)
 {
-    return fd >= 3 && fd < FDS ? info(handles[fd].node, s) : FAIL(EBADF);
+    return fd >= 3 && fd < FDS && handles[fd].node ? info(handles[fd].node, s) : FAIL(EBADF);
 }
 Directory *ram_opendir(const char *path)
 {
@@ -656,4 +671,6 @@ int ram_rusage(int who, struct rusage *r)
     return 0;
 }
 
+#ifndef P4_RAM_TEST
 #include "aliases.h"
+#endif

@@ -4,7 +4,7 @@ The standalone image calls PostgreSQL's `PostgresSingleUserMain` once in a FreeR
 
 ## Reproduce the local build
 
-The tested app is `3.0.0-pg16.13-wal`. Use Bash, ESP-IDF v5.5.7 with its ESP32-P4 compiler and Python environment, Python 3.11+, uv, GNU make, a native C toolchain, bison, flex, curl, shasum and OpenSSL. We used macOS on Apple silicon. Configure ESP-IDF for this shell or set `P4_IDF_ENV` to its export script. The lab default is `~/p4-eth/env.sh`.
+This tree builds `3.0.0-pg16.13-bound`. The published performance runs used `3.0.0-pg16.13-wal`. Use Bash, ESP-IDF v5.5.7 with its ESP32-P4 compiler and Python environment, Python 3.11+, uv, GNU make, a native C toolchain, bison, flex, curl, shasum and OpenSSL. We used macOS on Apple silicon. Configure ESP-IDF for this shell or set `P4_IDF_ENV` to its export script. The lab default is `~/p4-eth/env.sh`.
 
 The firmware needs a public ECDSA P-256 control key at `main/control.pem`. For a build-only test, generate an ephemeral keypair and retain only the public half. Run this from a clean clone. **Do not deploy a throwaway key**. A device running such an image could no longer accept your signed recovery commands.
 
@@ -23,16 +23,31 @@ For a real board, use the public key corresponding to its already provisioned ma
 `pg/idf.sh` sources `~/p4-eth/env.sh` in Bash and changes back to this worktree. The build script performs these steps.
 
 1. `pg/prepare.sh` checks the [PostgreSQL 16.13 release](https://ftp.postgresql.org/pub/source/v16.13/) archive against pinned SHA-256 `dc2ddbbd245c0265a689408e3d2f2f3f9ba2da96bd19318214b313cdd9797287`. It configures the original tree and prepares headers under `.pg/port`. `pg/reference.sh` builds a separate native installation, runs a host-only reference test and generates the upstream object manifests. Its disposable data directory is never flashed.
-2. `pg/idf.sh -DP4_FULL=OFF build` produces the original subset build, target ABI flags and comparison partition table. `python3 pg/full/build.py --force` compiles the standalone backend, platform adapters and RAM disk using those flags. The static library lives in `.pg/full/libserver.a`. Use `--force` after header, configuration or toolchain changes. The release tarball, generated headers and manifest selection are version-specific.
+2. `pg/idf.sh -DP4_FULL=OFF build` produces the original subset build, target ABI flags and comparison partition table. `python3 pg/full/build.py --force` compiles the standalone backend, platform adapters and RAM disk using those flags. The static library lives in `.pg/full/libserver.a`. Incremental builds track GCC header dependencies, compiler flags and response files. Use `--force` for a full recompile. The build stops if it cannot place the SQL filter in `exec_simple_query` exactly once. The release tarball, generated headers and manifest selection are version-specific.
 3. `uv run --no-project --with unicorn==2.1.4 python pg/full/rv.py boot setup` runs the target bootstrap and post-bootstrap SQL on a generic RV32 CPU. Two fresh instances model two PostgreSQL processes. The bootstrap input uses 4-byte pointers and pass-by-reference float8. The setup runs PostgreSQL's system constraints, functions, end of pinned object allocation, system views, limited role grants and a freezing vacuum. It creates only template1, omitting extra databases, information_schema and other parts of initdb. It uses SQL_ASCII, C locale, GMT and a minimal timezone set. The output is a raw DEFLATE stream of a cleanly shut down, pointer-free target disk.
 4. `pg/full/fast.sh` embeds this disk and links the application into `build-fast/dwsespp4.bin`. Linker relaxation is disabled for this large image. The target unpacks a private writable copy into PSRAM at boot. Never substitute an arm64 cluster or use this disk format as a portable backup.
 5. `python3 pg/full/verify.py` tests the target server objects, RAM disk and response adapter under Unicorn. It checks image size, app version and partition equality, then records the app digest in `.pg/full/verified`. This does not exercise IDF, ROM decompression, real scheduling or the network. A rebuild can change the digest. Repeat verification for your own build.
 
-The input archive and generated products stay in the ignored `.pg` and build directories. The cluster journal under `.pg/full` is live data. Preserve it before cleaning those directories.
+Local verification also compiles three host tests with AddressSanitizer and UndefinedBehaviorSanitizer. The dispatch test simulates a late completion and a stopped worker. The filesystem test compares 100,000 seeded operations against temporary host files, including two open handles, holes, partial pages and truncation. It checks the WAL reserve separately. To replay a seed without building ESP-IDF, run these commands on macOS.
+
+```sh
+mkdir -p .pg/full
+cc -O1 -g -Wall -Werror -fsanitize=address,undefined -fno-sanitize-recover=all \
+  -fno-omit-frame-pointer pg/full/tests/ram_fuzz.c -o .pg/full/ram_fuzz
+.pg/full/ram_fuzz 2654435769 25000
+```
+
+## Operator state
+
+The inventory, current journal, previous journal, stream decisions and `cluster.lock` share a directory outside the checkout. The default is `~/.local/state/postgres-esp32-p4`. To override it, set `P4_STATE_DIR` to an absolute path outside the checkout for **every** command using this pair. Back up this directory on separate media. Keep a single coordinator host. A different state directory gives you a different lock and a different transaction history.
+
+Before cleaning an older checkout, stop all hardware jobs and run `python3 pg/full/migrate.py` there with the updated tools. It locks both locations, copies the old `.pg/boards.json` and decisions from `.pg/full`, syncs the new files and verifies their bytes before removing the old copies. A conflicting destination stops migration. Inspect both histories before proceeding. Retire old tools after migration.
+
+For a new pair, create the private directory with `mkdir -p -m 700 "$HOME/.local/state/postgres-esp32-p4"`. Put `boards.json` in that directory and limit it to the owner with `chmod 600`. The inventory must come from trusted provisioning records.
 
 ## Signed board rollout
 
-The public checkout excludes the operator's inventory. Create `.pg/boards.json` using the real DHCP addresses and expected lowercase base and Ethernet MACs before using hardware tools. Example values use documentation addresses.
+Replace the example addresses in `boards.json` with each board’s DHCP address and expected lowercase Ethernet MAC. These boards use the same base and Ethernet MAC.
 
 ```json
 {
@@ -50,6 +65,8 @@ python3 pg/full/verify.py --board A --deploy "$digest"
 python3 pg/full/verify.py --board B --deploy "$digest"
 ```
 
+For the one-time migration from `3.0.0-pg16.13-wal`, add `--from-legacy` to each command. This authorizes an unbound `/recover` only for that old version. The verifier uses the legacy `/update` format on v3.0.0 in `ota_1`. For the standalone `p4.py` tool, `--legacy-v3` permits an update or reboot in that recovery image. Legacy requests have no protection against forwarding to another old board with the same key. Perform the transition on a trusted LAN, then use the default signing mode. Pause coordinated writes until both boards understand the new signatures. Run `python3 pg/full/cluster.py recover` to restore managed tables.
+
 B additionally requires the same live A boot ID as the successful A report for that digest. Before DHCP confirmation the app requires a local SELECT returning 42 as the non-superuser p4. Boot failure while pending leaves IDF rollback available. The firmware itself returns 403 to a signed update aimed at ota_1 before any flash write. A signed `./p4.py HOST recover --mac MAC` selects the preserved v3 after checking its description. Never upload directly from `ota_0` or run the destructive provisioning test. If a board needs USB, stop changes on both. An interrupted transfer requires a fresh status and slot check.
 
 The standalone management tool `p4.py` can be copied without the experiment directory. It uses Python 3 and the OpenSSL CLI. Set the IP address and Ethernet MAC for the device you intend to check. Signed commands support `--key PATH`.
@@ -61,17 +78,31 @@ The standalone management tool `p4.py` can be copied without the experiment dire
 
 `GET /status` includes heap sizes in bytes, network diagnostics, boot ID, recovery slot and PostgreSQL counters. The IP101 PHY uses GPIO51 reset and default P4 RMII pins. DHCP hostnames use `p4-` plus the last six Ethernet MAC digits. A signed `reboot` command clears volatile tables. Use `cluster.py recover` afterward to restore managed data.
 
+## Cancellation and recovery tests
+
+On 30 December 2026 both boards accepted the same `-bound` image, A first. The signed app occupied 7,881,072 bytes of an 8 MiB slot, leaving 507,536 bytes. Its SHA-256 was `3f9bfe551b41d888f0a90e9ac6d690dc81f8ba2fe42511e8a22cc98e86e3af90`. Both rejected unsigned, stale, wrong-board and old-format SQL requests. Each passed 57 SQL cases, the 128-item batch, a signed reboot and a replay of 16 journal entries. The join returned three rows per board with sums of 60 and 120 on both replicas. Both retained v3.0.0 on `ota_1`.
+
+The hardware verifier uses `SELECT max(md5(repeat('x',1000000)||g)) FROM generate_series(1,1000) g`. It checks the existing rows after each error and checks that the boot ID stayed the same during each probe. Times below come from the PostgreSQL worker, in microseconds.
+
+| Worker result | A | B |
+| --- | ---: | ---: |
+| 1,000,000 bytes after the SQL suite, out of memory | 217,634 | 219,963 |
+| 256,000 bytes after the suite, canceled | 1,850,616 | 1,980,561 |
+| 1,000,000 bytes after reboot, canceled | 2,605,450 | 2,596,518 |
+
+A’s first run stopped at the memory error because the test expected only cancellation. We verified the data, adjusted the check and repeated the suite on the same boot. The fresh-boot probes ran after the signed reboot and before replay. Neither physical board reached the four-second HTTP timeout. The host dispatch test forces that path and verifies that the next request receives its own result. A stopped worker stays unavailable.
+
 ## Embedded platform and limits
 
 - `entry.c` initializes one backend. `build.py` takes upstream sources from the release manifests, excludes the main dispatcher, Unix IPC and latch implementations, and adapts stack/resource checks, interrupt polling, command input and result delivery in private generated copies. `ipc.c` implements process-local shared memory, semaphores and latches. Forked processes, background workers, networking from SQL and dynamic libraries are unavailable. This port has no postmaster, libpq listener or psql interface.
 - `os/ram.c` provides private file operations for PostgreSQL. The link redirects OS symbols for the backend separately from firmware libc. The fixed disk holds up to 1,536 entries with 160-byte paths and 4,096 pages of 4 KiB. Flush calls have no durable effect. The entire writable disk including WAL, prepared transactions and table data disappears on reset. The filesystem supports the operations needed here, without general POSIX semantics or crash-safe writes.
 - `postgresql.conf` uses 256 KiB shared buffers, 64 KiB work memory, 64 KiB WAL buffers, minimal WAL, 1 MiB segments, four prepared transactions and no autovacuum. Use bounded workloads. Long-running write tests can exhaust the file pool or PSRAM. This is an experimental single session. Errors on critical paths can require reboot.
-- `session.c` installs a destination receiver and a statement allowlist. Signed requests arrive in one shared session with session authorization set to the non-superuser p4. DML, tables, indexes, views, transactions, PREPARE, EXECUTE, DEALLOCATE, EXPLAIN, SHOW, VACUUM and a few other operations are available. The CLI requires one ASCII statement up to 1,024 bytes. The response limit is 32 KiB. Booleans, nulls, integers and OIDs use JSON primitives. Other types use their PostgreSQL text representation. The board polls for cancellation after 1.8 seconds at interrupt checks. The HTTP task stops using an unresponsive worker after four seconds.
+- `session.c` installs a destination receiver and a statement allowlist. Signed requests arrive in one shared session with session authorization set to the non-superuser p4. DML, tables, indexes, views, transactions, PREPARE, EXECUTE, DEALLOCATE, EXPLAIN, SHOW, VACUUM and a few other operations are available. The CLI requires one ASCII statement up to 1,024 bytes. The response limit is 32 KiB. Booleans, nulls, integers and OIDs use JSON primitives. Other types use their PostgreSQL text representation. The worker checks the 1.8 s cancellation deadline every 16 PostgreSQL interrupt checks. This is cooperative. An individual function can run past the deadline. At 4 s the HTTP task reports an unknown outcome. While `pg.finishing` is true it rejects new queries. The next status check or query consumes any late completion, discards its reply and reopens the session if the worker survived. Check the data before retrying. The fast client allows 6 s for a request, including up to 1.5 s to start the last item of a batch. See [the timeout settings](../p4pg.h).
 - A valid management signature is required for each request. Use only on a trusted LAN. The endpoint does not provide TLS, server identity authentication, multi-client isolation or protection from resource exhaustion by a key holder. No SQL listener is open on 5432. The signing key stays outside this worktree.
 
 ## Disk space, transactions and time
 
-The `-load` build introduced die temperature reporting, larger batches and a manual signed `:checkpoint` command. The `-guard` build added automatic checkpoints, the OTA interlock and an output budget for RETURNING. The current `-wal` image also holds 512 of 4,096 disk pages for pg_wal. The RAM disk accepts an extension from other files only if at least 512 pages will remain free. Existing blocks, truncation and deletion remain usable. The reserve covers two 1 MiB segments and does not move the partitions.
+The `-load` build introduced die temperature reporting, larger batches and a manual signed `:checkpoint` command. The `-guard` build added automatic checkpoints, the OTA interlock and an output budget for RETURNING. Starting with `-wal`, the RAM disk holds 512 of 4,096 disk pages for pg_wal. The RAM disk accepts an extension from other files only if at least 512 pages will remain free. Existing blocks, truncation and deletion remain usable. The reserve covers two 1 MiB segments and does not move the partitions.
 
 Between requests the standalone worker checkpoints after 1 MiB of WAL growth, or after 256 KiB when the disk has at least 2,304 pages in use. It never starts maintenance inside an open or failed user transaction. A short internal transaction provides the resource owner for PostgreSQL's checkpoint code. The status counter `pg.auto_checkpoints` records successful automatic checkpoints. Long transactions still need bounded statements. The reserve and deferred cancellation reduce the risk of panic. They cannot guarantee recovery from every form of resource exhaustion. Roll back after a statement fails inside BEGIN. Keep an independent copy of critical data.
 
@@ -79,11 +110,11 @@ There is no SNTP service in this image. SQL clock values, including CURRENT_TIME
 
 ## Signed SQL batches
 
-`/sql` still accepts a single statement. `/batch` accepts 1–128 statements separated by LF with no trailing LF. Each statement must contain 1–1,024 printable ASCII bytes. The whole request must fit in 8,192 bytes. The signature binds the nonce, path, length and SHA-256 of the exact request body. The board verifies the entire frame before execution. It then runs each statement in order, applying the ordinary SQL checks. It rejects benchmark commands in a batch.
+`/sql` still accepts a single statement. `/batch` accepts 1–128 statements separated by LF with no trailing LF. Each statement must contain 1–1,024 printable ASCII bytes. The whole request must fit in 8,192 bytes. The signed bytes are the lowercase Ethernet MAC, nonce, path, decimal byte length and lowercase SHA-256 of the exact request body, separated by LF. Reboot and recovery have an empty digest field. The firmware gets its MAC from the Ethernet driver. Both host signers use pinned inventory or an explicit `--mac`. Neither uses `/status` as a source of signing identity. The board verifies the entire frame before execution. It then runs each statement in order, applying the ordinary SQL checks. It rejects benchmark commands in a batch.
 
 The board returns a JSON array of ordinary results in a 64 KiB buffer. An error, a full response buffer or the 1.5 s deadline to start another statement stops the batch. Earlier commands may already have committed. Use explicit BEGIN and COMMIT for atomic changes. After a failure, inspect state and issue ROLLBACK if needed. Never blindly resubmit an uncertain write.
 
-The fast client uses the ESP-IDF Python environment on this Mac with cryptography 44.0.3. It loads the existing private key locally, signs each request in process and can reuse a connection. Successful requests carry the next one-use challenge in an HTTP header. Each request still needs a signature. The cluster client falls back to the OpenSSL CLI when cryptography is absent. Keep only one client active on each board. A second challenge can invalidate the first.
+The fast client uses the ESP-IDF Python environment on this Mac with cryptography 44.0.3. It loads the existing private key locally, signs each request in process and can reuse a connection. Successful requests carry the next one-use challenge in an HTTP header. Each request still needs a signature. The cluster client falls back to the OpenSSL CLI when cryptography is absent. Keep only one client active on each board. Reading `/challenge` returns the current nonce without changing it. Only a verified signature rotates the nonce during a boot, even if the subsequent body check fails. All hardware tools take `cluster.lock` before issuing signed commands. Use the same lock in custom scripts.
 
 ```bash
 P4PY="$HOME/.espressif/python_env/idf5.5_py3.12_env/bin/python"
@@ -91,13 +122,14 @@ P4PY="$HOME/.espressif/python_env/idf5.5_py3.12_env/bin/python"
   cd pg/full
   "$P4PY" - <<'PY'
 from client import Client
-from verify import live
-live("A")
-client = Client("A", keep=True)
-try:
-    print(client.batch(["SELECT 6*7", "SELECT current_user"]))
-finally:
-    client.close()
+from verify import hardware_lock, live
+with hardware_lock():
+    live("A")
+    client = Client("A", keep=True)
+    try:
+        print(client.batch(["SELECT 6*7", "SELECT current_user"]))
+    finally:
+        client.close()
 PY
 )
 ```
@@ -119,11 +151,11 @@ For a new journal, `python3 pg/full/cluster.py apply pg/full/example.json` creat
 [{"table":"p4_demo","upsert":[[1,"A",1,10]],"delete":[9]}]
 ```
 
-The local coordinator lock serializes cooperating clients. Reserve the single SQL session on each board for the duration of a cluster operation. Recovery starts with ROLLBACK to release abandoned work. Avoid independent writes to managed tables, leaving open transactions, or running two coordinators. Writes require both nodes. Each prepares the mutations and its sequence marker together. A write can change up to 256 keys with at most 320 live keys. The client splits large statements and requests inside the transaction. After both acknowledge PREPARE, the coordinator synchronizes and atomically replaces `.pg/full/cluster.json` with the commit decision. It then commits both and checks their full history and data before reporting success. An error after a decision can mean that the transaction committed. Run recover and check the journal before retrying.
+The local coordinator lock serializes cooperating clients. Reserve the single SQL session on each board for the duration of a cluster operation. Recovery starts with ROLLBACK to release abandoned work. Avoid independent writes to managed tables, leaving open transactions, or running two coordinators. Writes require both nodes. Each prepares the mutations and its sequence marker together. A write can change up to 256 keys with at most 320 live keys. The client splits large statements and requests inside the transaction. After both acknowledge PREPARE, the coordinator synchronizes and atomically replaces `cluster.json` in the state directory with the commit decision. It then commits both and checks their full history and data before reporting success. An error after a decision can mean that the transaction committed. Run recover and check the journal before retrying.
 
-Recovery rolls back undecided managed GIDs, commits decided ones, checks each existing prefix and replays absent transactions. Direct SQL outside the coordinator is local to one board and is never journaled. Direct reads can observe a transient difference between the two commits. The coordinator checks reads against the journal and skips stale replicas. It cannot recover an erased or corrupt journal on its own. Keep a private backup of this file. The coordinator accepts different healthy firmware revisions during rollout. Deployment still requires the tested version. Each node needs compatible SQL and batch support.
+Recovery rolls back undecided managed GIDs, commits decided ones, checks each existing prefix and replays absent transactions. Direct SQL outside the coordinator is local to one board and is never journaled. Direct reads can observe a transient difference between the two commits. The coordinator checks reads against the journal and skips stale replicas. It cannot recover an erased or corrupt journal on its own. Keep a private backup of this file. The coordinator accepts different healthy firmware revisions during rollout. Deployment still requires the tested version. Each node needs compatible signing, SQL and batch support.
 
-At 400 entries the next write compacts the journal before proceeding. Use `python3 pg/full/cluster.py compact` to do this earlier. Compaction verifies the data and schema model, prepares replacement history on both participants, then atomically installs a short set of replay transactions with new GIDs. The last of these GIDs also names the prepared history change. Recovery uses the same durable decision rule across interruptions. Sequence numbers restart with the compacted prefix. This is a restore log, unsuitable for an immutable audit history. The previous log is kept in `.pg/full/cluster.previous.json` until the next compaction. Only the current journal is authoritative. Back up both on separate media. Compaction cannot extend the bounds on live data, tables or response sizes.
+At 400 entries the next write compacts the journal before proceeding. Use `python3 pg/full/cluster.py compact` to do this earlier. Compaction verifies the data and schema model, prepares replacement history on both participants, then atomically installs a short set of replay transactions with new GIDs. The last of these GIDs also names the prepared history change. Recovery uses the same durable decision rule across interruptions. Sequence numbers restart with the compacted prefix. This is a restore log, unsuitable for an immutable audit history. The previous log is kept in `cluster.previous.json` in that directory until the next compaction. Only the current journal is authoritative. Back up both on separate media. Compaction cannot extend the bounds on live data, tables or response sizes.
 
 `python3 pg/full/cluster.py test` changes the six sample keys and temporary key, injects two coordinator interruptions and **reboots each board in turn**. It tests read failover and replay, including the example join if present. `python3 pg/full/timing.py` runs the 1,024-row diagnostic workload with a separate randomly named table and drops it.
 
@@ -174,5 +206,7 @@ The [flight report](../../results/flights.json) contains hashes, SQL, reference 
 The signed `:bench WORKLOAD TX SEED BATCH` command is a local benchmark driver, separate from ordinary SQL. It accepts only fixed, select-only, simple-update or tpcb-like with integer arguments. Each timed iteration starts a real transaction, uses SPI against saved PostgreSQL plans, reads the selected value, checks affected counts and commits. Requests stop after about 700 ms or their transaction limit, whichever comes first. The response gives the actual completed count. Timed runs use one operation per transaction unless explicitly testing a 16-read batch. Arbitrary SQL is never passed to this driver. The host reconstructs deterministic deltas and random keys and checks the ledger after each run. The emulator clock is synthetic and excluded from all timing results. The fixture and workload definitions adapt PostgreSQL 16.13 src/bin/pgbench/pgbench.c to one branch, ten tellers and a thousand accounts. See [timings and scope](../../README.md).
 
 ## Attribution
+
+The original port and tools are copyright 2026 DWS Engineering LLC under [MITNC-1.1](../../LICENSE). Third-party material retains its own terms.
 
 PostgreSQL Database Management System. Portions copyright 1996–2026 PostgreSQL Global Development Group and 1994 The Regents of the University of California. Keep the [upstream license](../COPYRIGHT) with derived copies. The initializations and standalone entry follow PostgreSQL 16.13's src/bin/initdb/initdb.c, src/backend/bootstrap/bootstrap.c and src/backend/tcop/postgres.c. Unicorn is a local build and test dependency.

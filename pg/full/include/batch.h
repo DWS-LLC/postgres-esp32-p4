@@ -34,7 +34,7 @@ static bool p4_batch(char *body, size_t length, char *out,
         items[count++] = body + pos;
         pos = i + 1;
     }
-    int64_t deadline = clock_us() + 1500000;
+    int64_t deadline = clock_us() + PG_BATCH_START_MS * 1000;
     out[0] = '[';
     size_t used = 1;
     for (size_t i = 0; i < count; ++i) {

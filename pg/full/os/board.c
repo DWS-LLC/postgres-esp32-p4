@@ -23,17 +23,15 @@ extern void ram_init(void *, const char *, int);
 extern void full_serve(void);
 
 enum { STACK_BYTES = 224 * 1024, EXTERNAL = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT };
-static TaskHandle_t worker;
-static SemaphoreHandle_t done;
+#include "dispatch.h"
+
 static jmp_buf boundary;
-static bool ok, available, started, stopped;
-static char sql[PG_SQL_MAX + 1], *reply;
-static size_t capacity = PG_REPLY_MAX;
+static bool started;
 size_t pg_reply_capacity(void)
 {
     return capacity;
 }
-static uint32_t count, errors, elapsed, pages, boot_us;
+static uint32_t elapsed, pages, boot_us;
 static int64_t since;
 static temperature_sensor_handle_t sensor;
 
@@ -107,7 +105,7 @@ char *pg_buffer(void)
 }
 int pg_expired(void)
 {
-    return esp_timer_get_time() - since > 1800000;
+    return esp_timer_get_time() - since >= PG_CANCEL_MS * 1000;
 }
 
 const char *pg_exchange(const char *result, bool success)
@@ -176,38 +174,9 @@ bool database_start(void)
     return available;
 }
 
-const char *database_query_limited(const char *statement, bool *success, size_t room)
-{
-    *success = false;
-    if (!available) {
-        return "database unavailable";
-    }
-    if (room < 256) {
-        return "insufficient reply space";
-    }
-    capacity = room < PG_REPLY_MAX ? room : PG_REPLY_MAX;
-    strlcpy(sql, statement, sizeof(sql));
-    xTaskNotifyGive(worker);
-    if (!xSemaphoreTake(done, pdMS_TO_TICKS(4000))) {
-        available = false;
-        return "query timed out, reboot required";
-    }
-    if (stopped) {
-        available = false;
-    }
-    count++;
-    if (!ok) {
-        errors++;
-    }
-    *success = ok;
-    return reply;
-}
-const char *database_query(const char *statement, bool *success)
-{
-    return database_query_limited(statement, success, PG_REPLY_MAX);
-}
 void database_info(cJSON *root)
 {
+    reap_late();
     float temperature;
     if (sensor && temperature_sensor_get_celsius(sensor, &temperature) == ESP_OK) {
         cJSON_AddNumberToObject(root, "die_c", temperature);
@@ -217,6 +186,7 @@ void database_info(cJSON *root)
     cJSON_AddStringToObject(db, "mode", "standalone");
     cJSON_AddStringToObject(db, "storage", "volatile PSRAM");
     cJSON_AddBoolToObject(db, "ready", available);
+    cJSON_AddBoolToObject(db, "finishing", late);
     if (!available) {
         return;
     }

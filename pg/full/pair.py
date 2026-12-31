@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
 import p4limits as L
+from verify import cleanup_all, hardware_lock
 from battery import BOARDS, DDL, OUT, TABLES, Model, live, p4, require
 
 
@@ -17,7 +18,7 @@ def run():
     results = []
 
     def q(name, stmt):
-        return p4.query(BOARDS[name][0], stmt)
+        return p4.query(BOARDS[name][0], stmt, mac=BOARDS[name][1])
 
     def healthy(name):
         b = live(name)
@@ -91,13 +92,17 @@ def run():
             )
             healthy(name)
     finally:
-        for name in BOARDS:
-            if live(name)["boot_id"] == starts[name]:
-                for table in reversed(created[name]):
-                    q(name, "DROP TABLE " + table)
+
+        def cleanup(name):
+            require(live(name)["boot_id"] == starts[name], "reset")
+            for table in reversed(created[name]):
+                q(name, "DROP TABLE " + table)
+
+        cleanup_all(BOARDS, cleanup)
     (OUT / "pair.json").write_text(json.dumps(results, indent=2))
     print("PASS both independent streams")
 
 
 if __name__ == "__main__":
-    run()
+    with hardware_lock():
+        run()

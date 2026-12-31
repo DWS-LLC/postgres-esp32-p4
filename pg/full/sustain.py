@@ -9,7 +9,7 @@ from threading import Barrier
 import p4limits as L
 from battery import DDL, TABLES, Model
 from client import Client
-from verify import BOARDS, OUT, live, require
+from verify import BOARDS, hardware_lock, OUT, live, require
 
 
 def sample(name, boot):
@@ -156,4 +156,5 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=int, default=120)
     parser.add_argument("--board", choices=BOARDS)
     args = parser.parse_args()
-    run(args.mode, args.seconds, [args.board] if args.board else list(BOARDS))
+    with hardware_lock():
+        run(args.mode, args.seconds, [args.board] if args.board else list(BOARDS))

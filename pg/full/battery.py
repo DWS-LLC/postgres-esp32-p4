@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 import p4limits as L
-from verify import BOARDS, OUT, live, p4, require
+from verify import BOARDS, hardware_lock, OUT, live, p4, require
 
 DDL = Path(__file__).with_name("bench.sql").read_text().splitlines()
 TABLES = ["pgbench_history", "pgbench_accounts", "pgbench_branches", "pgbench_tellers"]
@@ -86,7 +86,7 @@ def run(name, seconds):
     host = BOARDS[name][0]
 
     def q(statement):
-        return p4.query(host, statement)
+        return p4.query(host, statement, mac=BOARDS[name][1])
 
     def check():
         b = live(name)
@@ -206,4 +206,5 @@ if __name__ == "__main__":
     ap.add_argument("board", choices=list(BOARDS))
     ap.add_argument("--seconds", type=int, choices=range(1, 11), default=3)
     args = ap.parse_args()
-    run(args.board, args.seconds)
+    with hardware_lock():
+        run(args.board, args.seconds)

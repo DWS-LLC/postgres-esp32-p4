@@ -1,6 +1,7 @@
 """RV32 and per-board regression and gated signed deployment."""
 
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import subprocess
@@ -17,10 +18,31 @@ from check import BOARDS, require
 
 import p4
 
-VERSION = "3.0.0-pg16.13-wal"
-PREVIOUS = "3.0.0-pg16.13-guard"
+VERSION = "3.0.0-pg16.13-bound"
+PREVIOUS = "3.0.0-pg16.13-wal"
 IMAGE = ROOT / "build-fast/dwsespp4.bin"
 OUT = ROOT / ".pg/full"
+
+
+@contextmanager
+def hardware_lock():
+    with p4.cluster_lock():
+        OUT.mkdir(parents=True, exist_ok=True)
+        if (OUT / "cluster.json").exists() or (ROOT / ".pg/boards.json").exists():
+            raise RuntimeError("Run python3 pg/full/migrate.py before using hardware tools")
+        yield
+
+
+def cleanup_all(names, cleanup):
+    errors = []
+    for name in names:
+        try:
+            cleanup(name)
+        except Exception as exc:
+            exc.add_note(f"cleaning up board {name}")
+            errors.append(exc)
+    if errors:
+        raise ExceptionGroup("board cleanup failed", errors)
 
 
 def healthy(name, *, timeout=30):
@@ -171,21 +193,26 @@ def local():
         cwd=ROOT / "pg/full",
         check=True,
     )
-    subprocess.run(
-        [
-            "cc",
-            "-Wall",
-            "-Werror",
-            "-Ipg",
-            "-Ipg/full",
-            "-fsanitize=address,undefined",
-            "pg/full/tests/batch_test.c",
-            "-o",
-            OUT / "batch_test",
-        ],
-        check=True,
-    )
-    subprocess.run([OUT / "batch_test"], check=True)
+    for name in ("batch_test", "dispatch_test", "ram_fuzz"):
+        subprocess.run(
+            [
+                "cc",
+                "-g",
+                "-O1",
+                "-Wall",
+                "-Werror",
+                "-Ipg",
+                "-Ipg/full",
+                "-fsanitize=address,undefined",
+                "-fno-sanitize-recover=all",
+                "-fno-omit-frame-pointer",
+                f"pg/full/tests/{name}.c",
+                "-o",
+                OUT / name,
+            ],
+            check=True,
+        )
+        subprocess.run([OUT / name], check=True)
     tests = list(cases(12345))
     command = [
         "uv",
@@ -236,15 +263,17 @@ def local():
     print("PASS RV32", len(tests), "application", IMAGE.stat().st_size, sha)
 
 
-def deploy(name, sha):
+def deploy(name, sha, from_legacy=False):
     require(sha == digest() == (OUT / "verified").read_text(), "unverified image")
     if name == "B":
         a = json.loads((OUT / "A.json").read_text())
         require(
             a["sha256"] == sha and live("A")["boot_id"] == a["after"]["boot_id"], "A gate failed"
         )
-    host, _mac = BOARDS[name]
+    host, mac = BOARDS[name]
     b = p4.status(host)
+    if (b["version"] == PREVIOUS) != from_legacy:
+        raise RuntimeError("--from-legacy is required only for the pre-binding -wal firmware")
     if b["version"] in (check.VERSION, PREVIOUS, VERSION):
         prev = (
             check.status(name)
@@ -252,33 +281,91 @@ def deploy(name, sha):
             else live(name, version=b["version"])
         )
         print("Recovering v3", name, prev["boot_id"], flush=True)
-        p4.request(host, "/recover", b"", p4.sign(host, "/recover", b"", p4.KEY))
+        p4.request(
+            host,
+            "/recover",
+            b"",
+            p4.sign(host, "/recover", b"", p4.KEY, mac=mac, legacy=from_legacy),
+        )
         p4.wait_boot(host, prev, "recover")
     before = check.status(name, "3.0.0")
     require(not before.get("pending"), "v3 pending")
     image = IMAGE.read_bytes()
     require(hashlib.sha256(image).hexdigest() == sha, "file changed")
     print("Signed OTA", name, sha, len(image), flush=True)
-    p4.request(host, "/update", image, p4.sign(host, "/update", image, p4.KEY))
+    p4.request(
+        host, "/update", image, p4.sign(host, "/update", image, p4.KEY, mac=mac, legacy=True)
+    )
     p4.wait_boot(host, before, "update")
     return before
 
 
-def hardware(name, sha):
-    host, _mac = BOARDS[name]
-    before = deploy(name, sha) if sha else None
+def hardware(name, sha, from_legacy=False):
+    before = deploy(name, sha, from_legacy) if sha else None
+    verify_running(name, sha, before)
+
+
+def slow_query(name, query, size, *, allow_oom=False):
+    sql = f"SELECT max(md5(repeat('x',{size})||g)) FROM generate_series(1,1000) g"
+    try:
+        query(sql)
+    except RuntimeError as exc:
+        # After the full suite the 1 MB expression can exhaust memory before
+        # its deadline. The smaller case and fresh boot must actually cancel.
+        error = str(exc)
+        require(
+            error.startswith("HTTP 400 canceling statement")
+            or (allow_oom and error.startswith("HTTP 400 out of memory")),
+            f"unexpected slow query response: {error}",
+        )
+    else:
+        raise RuntimeError("slow query escaped the statement deadline")
+    us = live(name)["pg"]["last_us"]
+    print("PASS", size, error, us, "us", flush=True)
+    return {"error": error, "elapsed_us": us}
+
+
+def fresh_probe(name, query):
+    boot = live(name)["boot_id"]
+    query("CREATE TABLE probe_slow(x int)")
+    try:
+        query("INSERT INTO probe_slow VALUES(42)")
+        timing = slow_query(name, query, 1000000)
+        require(query("SELECT x FROM probe_slow")["rows"] == [[42]], "lost probe row")
+        require(live(name)["boot_id"] == boot, "reset during probe")
+        return timing
+    finally:
+        if live(name)["boot_id"] == boot:
+            query("DROP TABLE probe_slow")
+
+
+def verify_running(name, sha, before):
+    host, mac = BOARDS[name]
     first = live(name)
+
+    def query(sql):
+        return p4.query(host, sql, mac=mac)
+
     # Empty body cannot start a flash write, even on a build missing the guard.
-    check.rejected(host, "/update", b"", p4.sign(host, "/update", b"", p4.KEY), 403)
+    check.rejected(host, "/update", b"", p4.sign(host, "/update", b"", p4.KEY, mac=mac), 403)
     print(name, json.dumps(first), flush=True)
     for path in ("/reboot", "/recover", "/sql", "/update", "/batch"):
         check.rejected(host, path, b"", {}, 403)
     body = b"SELECT 42"
-    sig = p4.sign(host, "/sql", body, p4.KEY)
+    nonce = p4.request(host, "/challenge")
+    other = BOARDS["B" if name == "A" else "A"][1]
+    check.rejected(host, "/sql", body, p4.sign(host, "/sql", body, p4.KEY, mac=other), 403)
+    check.rejected(
+        host, "/sql", body, p4.sign(host, "/sql", body, p4.KEY, mac=mac, legacy=True), 403
+    )
+    require(p4.request(host, "/challenge") == nonce, "failed signature consumed challenge")
+    print("PASS wrong-board and legacy signature rejection", flush=True)
+    sig = p4.sign(host, "/sql", body, p4.KEY, mac=mac)
     check.rejected(host, "/sql", b"SELECT 43", sig, 400)
+    require(p4.request(host, "/challenge") != nonce, "verified signature left challenge valid")
     check.rejected(host, "/sql", body, sig, 403)
     require(live(name)["pg"]["queries"] == first["pg"]["queries"], "unauthorized execution")
-    sig = p4.sign(host, "/batch", body, p4.KEY)
+    sig = p4.sign(host, "/batch", body, p4.KEY, mac=mac)
     check.rejected(host, "/sql", body, sig, 403)
     check.rejected(host, "/batch", b"SELECT 43", sig, 400)
     check.rejected(host, "/batch", body, sig, 403)
@@ -287,16 +374,18 @@ def hardware(name, sha):
         b"SELECT 1\n:bench fixed 1 1 1",
         b"\n".join([body] * (L.BATCH_COUNT + 1)),
     ]:
-        check.rejected(host, "/batch", bad, p4.sign(host, "/batch", bad, p4.KEY), 400)
+        check.rejected(host, "/batch", bad, p4.sign(host, "/batch", bad, p4.KEY, mac=mac), 400)
     require(live(name)["pg"]["queries"] == first["pg"]["queries"], "invalid batch executed")
     batch = b"\n".join(f"SELECT {i} + 7".encode() for i in range(L.BATCH_COUNT))
-    got = json.loads(p4.request(host, "/batch", batch, p4.sign(host, "/batch", batch, p4.KEY)))
+    got = json.loads(
+        p4.request(host, "/batch", batch, p4.sign(host, "/batch", batch, p4.KEY, mac=mac))
+    )
     require(
         [r["rows"] for r in got] == [[[7 + i]] for i in range(L.BATCH_COUNT)], "batch result order"
     )
     fail = b"BEGIN\nSELECT 1/0\nCOMMIT"
-    check.rejected(host, "/batch", fail, p4.sign(host, "/batch", fail, p4.KEY), 400)
-    require(p4.query(host, "ROLLBACK")["command"] == "ROLLBACK", "rollback after failed batch")
+    check.rejected(host, "/batch", fail, p4.sign(host, "/batch", fail, p4.KEY, mac=mac), 400)
+    require(query("ROLLBACK")["command"] == "ROLLBACK", "rollback after failed batch")
     require(
         live(name)["pg"]["queries"] == first["pg"]["queries"] + L.BATCH_COUNT + 3,
         "batch did not stop on error",
@@ -306,7 +395,7 @@ def hardware(name, sha):
     answers = []
     for sql, want in cases(first["boot_id"] % 100000):
         try:
-            answer = p4.query(host, sql)
+            answer = query(sql)
         except RuntimeError as e:
             answer = str(e)
         validate(sql, want, answer)
@@ -316,25 +405,35 @@ def hardware(name, sha):
         [b"SELECT repeat('x',32500)"] * 2
         + [b"INSERT INTO events VALUES (502,'batch') RETURNING repeat('y',900)"]
     )
-    check.rejected(host, "/batch", overflow, p4.sign(host, "/batch", overflow, p4.KEY), 400)
+    check.rejected(
+        host, "/batch", overflow, p4.sign(host, "/batch", overflow, p4.KEY, mac=mac), 400
+    )
     require(
-        p4.query(host, "SELECT count(*) FROM events WHERE id=502")["rows"] == [[0]],
+        query("SELECT count(*) FROM events WHERE id=502")["rows"] == [[0]],
         "batch overflow committed",
     )
-    plan = p4.query(host, "EXPLAIN (COSTS OFF) SELECT * FROM events WHERE id=29")["rows"]
+    plan = query("EXPLAIN (COSTS OFF) SELECT * FROM events WHERE id=29")["rows"]
     require(any("Scan" in row[0] for row in plan), "missing execution plan")
     print("EXPLAIN", plan, flush=True)
+    slow_queries = {}
+    for size in (1000000, 256000):
+        slow_queries[size] = slow_query(name, query, size, allow_oom=size == 1000000)
+        require(
+            query("SELECT 42,count(*) FROM events")["rows"] == [[42, 257]],
+            "session or data lost after slow query",
+        )
     tested = live(name)
     require(tested["boot_id"] == first["boot_id"], "reset during test")
     print("Signed reboot", name, flush=True)
-    p4.request(host, "/reboot", b"", p4.sign(host, "/reboot", b"", p4.KEY))
+    p4.request(host, "/reboot", b"", p4.sign(host, "/reboot", b"", p4.KEY, mac=mac))
     p4.wait_boot(host, tested, "reboot")
     after = live(name)
     require(after["boot_id"] != tested["boot_id"], "no reset")
     require(
-        p4.query(host, "SELECT 6*7,to_regclass('public.events')")["rows"] == [[42, None]],
+        query("SELECT 6*7,to_regclass('public.events')")["rows"] == [[42, None]],
         "reboot test",
     )
+    slow_queries["fresh"] = fresh_probe(name, query)
     after = live(name)
     print("PASS", name, json.dumps(after), flush=True)
     (OUT / (name + ".json")).write_text(
@@ -344,6 +443,7 @@ def hardware(name, sha):
                 "before": before,
                 "first": first,
                 "tested": tested,
+                "slow_queries": slow_queries,
                 "after": after,
                 "results": answers,
                 "plan": plan,
@@ -357,9 +457,17 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--board", choices=list(BOARDS))
     p.add_argument("--deploy")
+    p.add_argument(
+        "--from-legacy",
+        action="store_true",
+        help="allow one unbound /recover from the previous -wal build",
+    )
     args = p.parse_args()
+    if args.from_legacy and not args.deploy:
+        p.error("--from-legacy requires --deploy")
     if args.board:
-        hardware(args.board, args.deploy)
+        with hardware_lock():
+            hardware(args.board, args.deploy, args.from_legacy)
     elif args.deploy:
         p.error("choose board")
     else:

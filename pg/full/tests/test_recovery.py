@@ -117,6 +117,7 @@ class RecoveryTests(unittest.TestCase):
         d = Path(__file__).resolve().parents[2]
         headers = (d / "p4pg.h").read_text() + (d / "full/include/batch.h").read_text()
         for name, val in [
+            ("PG_CLIENT_TIMEOUT_MS", L.CLIENT_TIMEOUT_MS),
             ("PG_SQL_MAX", L.SQL_BYTES),
             ("BATCH_MAX", L.BATCH_BYTES),
             ("BATCH_COUNT", L.BATCH_COUNT),

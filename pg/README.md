@@ -20,7 +20,7 @@ The firmware runs a subset of PostgreSQL 16.13 compiled into the application for
 
 ## Try it
 
-Run from this worktree with Python 3 and OpenSSL. Each call obtains a new challenge. The same key grants management and SQL access. HTTP is cleartext and there is no server identity verification. Keep calls on the trusted LAN and keep the private key outside the repository.
+Run from this worktree with Python 3 and OpenSSL. Each signed call fetches the current challenge. A verified signature rotates it. The same key grants management and SQL access. HTTP is cleartext and there is no server identity verification. Keep calls on the trusted LAN and keep the private key outside the repository.
 
 ```bash
 host="$P4_A_IP"
@@ -71,6 +71,8 @@ python3 pg/probe.py --all
 The reference creates a disposable cluster under `.pg/reference/pgsql`, with no listener. The probes report compile failures and continue so one missing header cannot mask the rest. Per-file errors go under `.pg/probe`. The probe is independent of the firmware source subset.
 
 ## Signed recovery and deployment
+
+Configure [operator state](full/README.md#operator-state) first. The current subset build uses `3.0.0-pg16.13-sub` and requires signatures bound to the expected Ethernet MAC. The original v3 recovery image keeps its legacy format.
 
 The tested partition layout has two 8 MiB OTA slots and no database partition. Preserve the installed v3 image in `ota_1`. Bootloader, partition and OTA provisioning binaries produced by IDF are never sent. Avoid serial flashing and the modified-upload provisioning test.
 

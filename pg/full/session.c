@@ -37,7 +37,7 @@ void p4_poll(void)
     // WAL-heavy statements can extend the log without extending the heap.
     // Use the backend's normal deferred interrupt path, never throw from
     // the WAL writer or prevent a ROLLBACK from releasing resources.
-    if (active && (++ticks & 1023) == 0 &&
+    if (active && (++ticks % PG_POLL_INTERVAL) == 0 &&
         (pg_expired() || (check_space && ram_last_wal_segment()))) {
         QueryCancelPending = true;
         InterruptPending = true;

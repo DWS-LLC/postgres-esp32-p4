@@ -19,10 +19,10 @@ from pathlib import Path
 import p4limits as L
 from client import Client, batches, encode
 from relations import plan
-from verify import BOARDS, OUT, p4, require
+from verify import BOARDS, hardware_lock, OUT, p4, require
 from verify import healthy as live
 
-JOURNAL = OUT / "cluster.json"
+JOURNAL = p4.STATE / "cluster.json"
 KEY = re.compile(r"[a-zA-Z0-9_.-]{1,48}")
 GID = re.compile(r"p4c_[a-f0-9]{32}")
 READ = "SELECT k,v FROM p4_kv ORDER BY k"
@@ -49,10 +49,10 @@ def request_group(name, statements):
     if client:
         results = client.batch(statements)
     else:
-        host = BOARDS[name][0]
+        host, mac = BOARDS[name]
         body = encode(statements)
         results = json.loads(
-            p4.request(host, "/batch", body, p4.sign(host, "/batch", body, p4.KEY))
+            p4.request(host, "/batch", body, p4.sign(host, "/batch", body, p4.KEY, mac=mac))
         )
     require(len(results) == len(statements), "incomplete batch")
     return results
@@ -106,6 +106,8 @@ def expected(log):
 
 
 def load():
+    if not JOURNAL.exists() and JOURNAL.with_suffix(".previous.json").exists():
+        raise RuntimeError("Current journal missing. Restore it from backup before continuing.")
     log = json.loads(JOURNAL.read_text()) if JOURNAL.exists() else []
     require(len(log) <= L.MAX_COMMITS, "journal limit")
     for i, t in enumerate(log, 1):
@@ -119,14 +121,14 @@ def load():
 
 def decide(log, *, path=JOURNAL):
     tmp = path.with_suffix(".tmp")
-    with tmp.open("w") as f:
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
         json.dump(log, f, sort_keys=True, indent=2)
         f.flush()
         os.fsync(f.fileno())
         if hasattr(fcntl, "F_FULLFSYNC"):
             fcntl.fcntl(f, fcntl.F_FULLFSYNC)
     os.replace(tmp, path)
-    fd = os.open(OUT, os.O_RDONLY)
+    fd = os.open(path.parent, os.O_RDONLY)
     try:
         os.fsync(fd)
     finally:
@@ -425,8 +427,8 @@ def exercise():
     report = {"seq": len(log), "rows": expected(log), "nodes": {}}
     for name in BOARDS:
         old = live(name)
-        host = BOARDS[name][0]
-        p4.request(host, "/reboot", b"", p4.sign(host, "/reboot", b"", p4.KEY))
+        host, mac = BOARDS[name]
+        p4.request(host, "/reboot", b"", p4.sign(host, "/reboot", b"", p4.KEY, mac=mac))
         time.sleep(0.5)  # Firmware waits 250 ms before resetting
         source, rows = read(name)
         require(source != name and rows == expected(log), "failover read")
@@ -482,8 +484,7 @@ if __name__ == "__main__":
     ap.add_argument("command", choices=["read", "write", "recover", "test", "apply", "compact"])
     ap.add_argument("mutations", nargs="?")
     args = ap.parse_args()
-    with (OUT / "cluster.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with hardware_lock():
         if args.command == "test":
             exercise()
         elif args.command == "compact":

@@ -1,6 +1,7 @@
 """Compile upstream PostgreSQL server objects for the P4 using the IDF ABI."""
 
 import json
+from functools import cache
 import shlex
 import subprocess
 import sys
@@ -83,7 +84,34 @@ assert marker in admin
 admin = admin.replace(
     marker, "extern void p4_poll(void);\n" + marker + "\n    p4_poll(); " + chr(92)
 )
-(out / "miscadmin.h").write_text(admin)
+admin_path = out / "miscadmin.h"
+if not admin_path.exists() or admin_path.read_text() != admin:
+    admin_path.write_text(admin)
+
+
+@cache
+def mtime(name):
+    return Path(name).stat().st_mtime_ns
+
+
+def current(dest, dep, opts):
+    if "--force" in sys.argv:
+        return False
+    try:
+        built = dest.stat().st_mtime_ns
+        if built <= max(mtime(__file__), mtime(opts[0])):
+            return False
+        flags_line, rule = dep.read_text().split("\n", 1)
+        if json.loads(flags_line) != opts:
+            return False
+        if any(mtime(opt[1:]) >= built for opt in opts if opt.startswith("@")):
+            return False
+        # GCC escapes whitespace and wraps Make dependencies with backslash-LF.
+        deps = rule.replace("\\\n", " ").split(":", 1)[1]
+        paths = shlex.split(deps) if "\\" in deps else deps.split()
+        return bool(paths) and all(mtime(p) < built for p in paths)
+    except (OSError, IndexError, ValueError):
+        return False
 
 
 def compile_one(name):
@@ -174,15 +202,24 @@ void ShowUsage(const char *title) {}
     if (serving) return pg_request(inBuf);
 """,
         )
+        # The extended protocol has the same parse call. Only patch the
+        # simple-query path, and fail closed if its allowlist hook moves.
+        start = code.index("exec_simple_query(const char *query_string)\n{")
+        end = code.index("\n}", start)
         marker = "parsetree_list = pg_parse_query(query_string);"
-        code = code.replace(
-            marker,
-            marker
-            + """
+        if code.count(marker, start, end) != 1:
+            raise RuntimeError("missing or ambiguous pg_filter insertion point")
+        code = (
+            code[:start]
+            + code[start:end].replace(
+                marker,
+                marker
+                + """
     { extern bool serving; extern void pg_filter(List *);
       if (serving) pg_filter(parsetree_list); }
 """,
-            1,
+            )
+            + code[end:]
         )
         f = out / "postgres.c"
         if not f.exists() or f.read_text() != code:
@@ -220,15 +257,13 @@ void ShowUsage(const char *title) {}
         f = out / "fd.c"
         if not f.exists() or f.read_text() != code:
             f.write_text(code)
-    if (
-        dest.exists()
-        and dest.stat().st_mtime
-        > max(f.stat().st_mtime, (here / "include/platform.h").stat().st_mtime)
-        and "--force" not in sys.argv
-    ):
+    dep = dest.with_suffix(".deps")
+    if current(dest, dep, opts):
         return dest
+    dep.unlink(missing_ok=True)
+    rule = dest.with_suffix(".d")
     result = subprocess.run(
-        opts + [str(f), "-o", str(dest)], capture_output=True, text=True, check=False
+        opts + ["-MD", "-MF", rule, str(f), "-o", dest], capture_output=True, text=True
     )
     dest.with_suffix(".log").write_text(result.stderr)
     if result.returncode:
@@ -238,6 +273,8 @@ void ShowUsage(const char *title) {}
             flush=True,
         )
         return None
+    dep.write_text(json.dumps(opts) + "\n" + rule.read_text())
+    rule.unlink()
     return dest
 
 

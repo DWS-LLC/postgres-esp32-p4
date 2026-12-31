@@ -23,7 +23,7 @@ python3 pg/full/results.py
 git diff --exit-code -- results
 ```
 
-Expect four client tests and fourteen tests for batching, recovery, and the flight queries. The last command prints nothing if the five charts match the checked-in results. These checks run on the host without contacting a board.
+The tests cover both signing formats, batching, migration, lock contention, cleanup, journal recovery, and flight queries. The last command prints nothing if the five charts match the checked-in results. These checks run on the host without contacting a board.
 
 To check the SQL independently, install the native build tools in the [prerequisites](pg/full/README.md#reproduce-the-local-build). You can skip ESP-IDF and key generation for this step. Build PostgreSQL from the pinned release, run the native benchmark, then load the flight data into a temporary database on a private Unix socket.
 
@@ -48,7 +48,7 @@ On the trusted LAN, set `P4_A_IP` and `P4_A_MAC` to the board's DHCP address and
 
 Check that `pg.ready` is true and `pending` is false. The query should return `[[42, "p4", "off"]]` in `rows`. You can copy [p4.py](p4.py) to a recovery machine on its own.
 
-The board checks a signature on each SQL request. HTTP still exposes statements and results to anyone who can read the traffic. The client checks the reported MAC to catch addressing mistakes. It cannot authenticate the server. Run one client at a time on each board. Clients share a SQL session and a single outstanding challenge.
+Firmware `3.0.0-pg16.13-bound` checks each signature against its own Ethernet MAC. The signer uses the MAC you supply or the one in the operator’s inventory. Always get it from a trusted source. HTTP exposes the SQL and results, and the client cannot authenticate the server. The original v3 recovery image still needs the [legacy signing format](pg/full/README.md#signed-board-rollout). Use a trusted LAN.
 
 ## Where the query runs
 
@@ -180,7 +180,7 @@ We ran no cloud instances. The table rounds published rates to whole TPS. An `n/
 
 ## Two-phase writes
 
-Use [cluster.py](pg/full/cluster.py) when a change must reach both boards. The coordinator stores its decisions in `.pg/full/cluster.json` on the Mac. **Back up that file outside the build tree.** Git ignores the entire `.pg` directory.
+Use [cluster.py](pg/full/cluster.py) when a change must reach both boards. The coordinator records its decisions in `~/.local/state/postgres-esp32-p4/cluster.json` on the Mac. **Back up the state directory on separate media.** If you used an older checkout, run `python3 pg/full/migrate.py` there before cleaning it. All operators must use the [same state directory](pg/full/README.md#operator-state).
 
 On a new, configured pair with an empty journal, create the [example tables](pg/full/example.json) once. Skip `apply` if the tables already exist.
 
@@ -197,7 +197,7 @@ The example contains three samples for A totaling 60 and three for B totaling 12
 
 If a response goes missing, the change may have committed. Stop competing clients and run `python3 pg/full/cluster.py recover` with the current journal. Recovery rolls back undecided transactions, completes recorded commits, and replays missing entries after a reset. Run `read` before you retry. A direct SQL read can see the gap between commits.
 
-The coordinator compacts the journal before a write would take it past 400 entries. The previous journal remains in `.pg/full/cluster.previous.json` until the next compaction. We compacted 43 entries into three and verified replay. The key-value API still limits a change to 256 keys and the table to 320 live keys. See [coordinator limits and recovery](pg/full/README.md#two-node-operation).
+The coordinator compacts the journal before a write would take it past 400 entries. The previous journal remains in `cluster.previous.json` in the same directory until the next compaction. We compacted 43 entries into three and verified replay. The key-value API still limits a change to 256 keys and the table to 320 live keys. See [coordinator limits and recovery](pg/full/README.md#two-node-operation).
 
 | Managed keys per commit | Commits per second | Replicated rows per second |
 | ---: | ---: | ---: |
@@ -213,7 +213,7 @@ One-row updates reached 24.09 commits per second in the four-second trial. At 1,
 
 ## Memory and recovery
 
-The tested boards have two 400 MHz RV32 cores, revision 3.2 silicon, 32 MiB of PSRAM, and 32 MiB of flash. The app occupies 7,880,816 bytes of an 8 MiB slot, leaving 507,792 bytes. The port runs code from PSRAM with 256 KiB of L2 cache and keeps frequently executed routines in instruction RAM. Its synchronization assumes one worker owns PostgreSQL.
+The tested boards have two 400 MHz RV32 cores, revision 3.2 silicon, 32 MiB of PSRAM, and 32 MiB of flash. The benchmark image (`-wal`) occupies 7,880,816 bytes of an 8 MiB slot, leaving 507,792 bytes. The port runs code from PSRAM with 256 KiB of L2 cache and keeps frequently executed routines in instruction RAM. Its synchronization assumes one worker owns PostgreSQL.
 
 | Deployment diagnostic | A | B |
 | --- | ---: | ---: |
@@ -230,10 +230,22 @@ On both boards, a 16,000-row insert inside `BEGIN` returned a space error. We ro
 
 The firmware and CLI protect the v3.0.0 image in `ota_1`. The signed update goes to `ota_0`. Verify the first board's identity, SQL self-test, DHCP lease, and reboot before updating the second. SQL timestamps usually start near 1970 because the firmware has no SNTP client. Supply timestamps with your data if they matter.
 
+### What happens when a query runs too long?
+
+On a freshly booted board, we inserted a probe row and ran the following statement on firmware `3.0.0-pg16.13-bound`.
+
+```sql
+SELECT max(md5(repeat('x',1000000)||g)) FROM generate_series(1,1000) g;
+```
+
+PostgreSQL canceled it after 2.605 s on A and 2.597 s on B. Both boards returned the probe row on the same boot. After the larger regression suite, the same expression hit a memory limit first. Both boards reported an ordinary SQL error and kept all 257 test rows. [The rollout checks](pg/full/README.md#cancellation-and-recovery-tests) cover both cases.
+
 ## Source and test records
 
 The [measurement file](results/measurements.json) includes the image digest, transaction counts, and interval samples. The [test guide](pg/full/README.md#performance-runs) lists the commands that produced them. The signing key, device inventory, and live journal stay with the operator.
 
 The [first port](pg/README.md) used selected PostgreSQL subsystems and a custom binder. The [standalone baseline](pg/full/RESULTS.md), [first tuning pass](pg/full/PERFORMANCE.md), and [32-statement tests](pg/full/BATCH.md) document earlier firmware revisions.
+
+DWS Engineering LLC licenses the original port and tools under the [MIT + No Capture License 1.1](LICENSE) ([upstream text](https://github.com/the-shop/mitnc/tree/ae1b101db4b537710ae8634c95a265a903932d22)). This is a source-available license with exclusions. Third-party code and data retain their own terms.
 
 The build downloads [PostgreSQL 16.13](https://ftp.postgresql.org/pub/source/v16.13/) and checks the archive digest. PostgreSQL portions are copyright 1996–2026, PostgreSQL Global Development Group, and 1994, The Regents of the University of California. See the [PostgreSQL license](pg/COPYRIGHT).

@@ -1,7 +1,6 @@
 """Measure two-phase updates to a disposable table with a separate synced decision file."""
 
 import argparse
-import fcntl
 import json
 import secrets
 import time
@@ -16,7 +15,9 @@ def cleanup(created, boot, gid, decision, table):
     errors = []
     for n in created:
         try:
-            c.clients[n].close()
+            client = c.clients.get(n)
+            if client:
+                client.close()
             c.require(c.live(n)["boot_id"] == boot[n], "reset")
             if gid:
                 c.sql(n, "ROLLBACK")
@@ -28,7 +29,11 @@ def cleanup(created, boot, gid, decision, table):
                     )
                     c.sql(n, f"{action} PREPARED '{gid}'")
             c.sql(n, f"DROP TABLE {table}")
-            c.clients[n].query(":checkpoint")
+            if client:
+                client.query(":checkpoint")
+            else:
+                host, mac = c.BOARDS[n]
+                c.p4.query(host, ":checkpoint", mac=mac)
         except Exception as exc:  # noqa: BLE001 - resolve every other participant first
             exc.add_note(f"cleaning up {table} on board {n}")
             errors.append(exc)
@@ -60,7 +65,7 @@ def run(seconds, sizes):
         for size in sizes:
             table = "stream_" + secrets.token_hex(6)
             read = f"SELECT i,v FROM {table} ORDER BY i"
-            decision = c.OUT / (table + ".json")
+            decision = c.JOURNAL.parent / (table + ".json")
             created = []
             gid = None
             try:
@@ -186,6 +191,5 @@ if __name__ == "__main__":
         "--sizes", nargs="+", type=int, choices=(1, 32, 128, 256, 512, 1024), default=[256]
     )
     args = parser.parse_args()
-    with (c.OUT / "cluster.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with c.hardware_lock():
         run(args.seconds, args.sizes)

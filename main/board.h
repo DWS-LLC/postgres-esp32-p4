@@ -4,6 +4,7 @@
 #include "cJSON.h"
 
 void network_start(void);
+void network_mac(char out[18]);
 void network_info(cJSON *root);
 void control_start(void);
 char *diagnostics(void);

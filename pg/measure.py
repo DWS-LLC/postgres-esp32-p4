@@ -25,10 +25,10 @@ def workload(query, measure, table):
 
 
 def run(name):
-    host, _ = BOARDS[name]
+    host, mac = BOARDS[name]
     first = status(name)
     def query(sql):
-        return p4.query(host, sql)
+        return p4.query(host, sql, mac=mac)
 
     def measure(sql, expected):
         times = []
@@ -63,6 +63,7 @@ if __name__ == "__main__":
     target.add_argument("--local", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     if args.board:
-        run(args.board)
+        with p4.cluster_lock():
+            run(args.board)
     else:
         local(args.local or [".pg/host/pg"], test_local)
